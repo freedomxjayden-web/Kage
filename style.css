@@ -426,19 +426,23 @@ aside:after {
   background: linear-gradient(90deg, #b9e4e7, #27698f);
 }
 .bar > div.poise {
-  height: clamp(4px, 0.72vh, 7px);
-  margin-top: 3px;
+  height: clamp(6px, 0.95vh, 9px);
+  margin-top: 4px;
   padding: 1px;
-  border-color: #ecc18466;
-  background: #1a0d12cc;
+  border-color: #ecc18488;
+  background: #1a0d12dd;
 }
 .bar > div.poise i {
   width: 0%;
-  background: linear-gradient(90deg, #d89b3c, #ffe190);
+  background: linear-gradient(90deg, #d89b3c, #ffe89e);
   transition: width 0.14s;
 }
+.bar > div.poise.danger {
+  border-color: #ff6e40;
+  box-shadow: 0 0 10px #ff4518aa;
+}
 .bar > div.poise.danger i {
-  background: linear-gradient(90deg, #e03a24, #ff9955);
+  background: linear-gradient(90deg, #e02a18, #ffaa44);
 }
 .seals {
   display: inline-flex;

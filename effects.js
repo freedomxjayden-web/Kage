@@ -85,6 +85,33 @@ function slashMark() {
   return new T.CanvasTexture(c);
 }
 
+function brushArcTex() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d");
+  // Radial calligraphy feibai (飛白) dry-brush crescent texture: razor outer steel edge + wispy ink streaks
+  const rad = g.createRadialGradient(64, 64, 34, 64, 64, 64);
+  rad.addColorStop(0, "rgba(255,255,255,0)");
+  rad.addColorStop(0.28, "rgba(255,255,255,0.22)");
+  rad.addColorStop(0.72, "rgba(255,255,255,0.88)");
+  rad.addColorStop(0.92, "rgba(255,255,255,1)");
+  rad.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = rad;
+  g.fillRect(0, 0, 128, 128);
+  // Carve dry-brush feibai streaks along concentric blade paths
+  g.globalCompositeOperation = "destination-out";
+  for (let i = 0; i < 18; i++) {
+    const r = 39 + (i % 9) * 2.4;
+    const a0 = -1.6 + (i * 0.47) % 2.8;
+    g.strokeStyle = `rgba(0,0,0,${0.25 + (i % 3) * 0.22})`;
+    g.lineWidth = 0.8 + (i % 3) * 0.7;
+    g.beginPath();
+    g.arc(64, 64, r, a0, a0 + 0.55 + (i % 4) * 0.22);
+    g.stroke();
+  }
+  return new T.CanvasTexture(c);
+}
+
 export function effects(scene, actors, camera, rim) {
   const ghost = actors.map((a) => echoPool(scene, a, 3)),
     was = actors.map(() => false),
@@ -98,7 +125,8 @@ export function effects(scene, actors, camera, rim) {
   group.visible = false;
   const shade = document.getElementById("inkShade"),
     map = halo(),
-    markMap = slashMark();
+    markMap = slashMark(),
+    arcBrush = brushArcTex();
 
   // Dynamic 3D combat impact PointLight — illuminates armor, helmets & deck on clashes/hits!
   const flashLight = new T.PointLight(0xffcf77, 0, 7.5, 1.5);
@@ -217,6 +245,7 @@ export function effects(scene, actors, camera, rim) {
     const mesh = new T.Mesh(
       arcGeo,
       new T.MeshBasicMaterial({
+        map: arcBrush,
         color: new T.Color(4.5, 1.8, 0.45),
         transparent: true,
         depthWrite: false,
@@ -317,7 +346,18 @@ export function effects(scene, actors, camera, rim) {
           m.material.color.setRGB(7.5, 1.3 + Math.random() * 1.6, 0.32);
         else m.material.color.setRGB(7.2, 3.2 + Math.random() * 2.4, 0.65);
       } else if (!dust) {
-        m.material.color.set(palette === "cyan" ? 0xa3ecff : 0xff9a6e);
+        // Stage-reactive environmental debris (sakura / rain mist / snow / moonlight / maple / embers)
+        const stageDebris = [
+          [0xffb8b0, 0xffdfd2],
+          [0x98dff2, 0xc8f4ff],
+          [0xffffff, 0xd8f0ff],
+          [0xffdb88, 0xfff0be],
+          [0xe63814, 0xffaa22],
+          [0xff5c14, 0xffc038],
+        ][weather] || [0xff9a6e, 0xa3ecff];
+        m.material.color.set(
+          palette === "cyan" ? stageDebris[1] : stageDebris[count & 1],
+        );
       }
       if (--count === 0) break;
     }

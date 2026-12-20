@@ -14,16 +14,20 @@ export function director(camera) {
     shot = 0,
     actor = 1,
     turn = 0,
-    tension = 0;
+    tension = 0,
+    intro = 0,
+    killOrbit = 0,
+    killSign = 1;
   const reduced = globalThis.matchMedia?.(
     "(prefers-reduced-motion: reduce)",
   ).matches;
-  function reset() {
+  function reset(standoff = false) {
     axis = 0;
     centre.set(0, 1, 0);
     distance = 6;
     side = 1;
-    roll = closer = shoulder = shot = turn = tension = 0;
+    roll = closer = shoulder = shot = turn = tension = killOrbit = 0;
+    intro = standoff && !reduced && !settings.steady ? 1 : 0;
   }
   function event(kind, f, b) {
     if (reduced || settings.steady) return;
@@ -48,9 +52,13 @@ export function director(camera) {
       closer = Math.max(closer, 0.068);
     }
     if (kind === "release" || (kind === "hit" && !b.hp)) {
-      shot = kind === "release" ? 0.62 : 1.05;
+      shot = kind === "release" ? 0.62 : 1.15;
       actor = (f.slot ? -1 : 1) * side;
-      closer = Math.max(closer, kind === "release" ? 0.095 : 0.115);
+      closer = Math.max(closer, kind === "release" ? 0.095 : 0.13);
+      if (kind === "hit" && !b.hp) {
+        killOrbit = 1.4;
+        killSign = f.slot ? -1 : 1;
+      }
     }
   }
   // Keep the action line continuous across ±π. A close passing dodge lets
@@ -75,6 +83,13 @@ export function director(camera) {
       ((shot > 0 ? actor : 0) - shoulder) * ease(shot > 0 ? 9 : 5.5, dt);
     closer *= Math.exp(-dt * 4.6);
     roll *= Math.exp(-dt * 5.6);
+    intro = Math.max(0, intro - dt * 0.92);
+    const introEase = intro * intro * (3 - 2 * intro);
+    if (killOrbit > 0) killOrbit = Math.max(0, killOrbit - dt);
+    const killSweep =
+      killOrbit > 0
+        ? killSign * (1 - killOrbit / 1.4) * 0.42 * (reduced || settings.steady ? 0 : 1)
+        : 0;
     // Ghost-of-Tsushima standoff tension: lower angle & subtly tighten lens inside lethal blade range
     const poised =
       (p.hero === 5 && p.still >= 0.45) ||
@@ -90,14 +105,18 @@ export function director(camera) {
       axis +
       0.39 * (1 - Math.abs(shoulder)) +
       shoulder * (gap < 1.55 ? 0.81 : 1.01) +
-      turn * 0.18;
+      turn * 0.18 +
+      introEase * 0.28 +
+      killSweep;
     const ar = Math.max(0.27, aspect),
       relative = line - angle;
     const lateral = gap * Math.abs(Math.cos(relative)),
       depth = gap * Math.abs(Math.sin(relative));
     const tilt =
       0.108 -
-      (reduced || settings.steady ? 0 : 0.026 * tension) +
+      (reduced || settings.steady
+        ? 0
+        : 0.026 * tension + 0.042 * introEase + (killOrbit > 0 ? 0.032 : 0)) +
       0.04 * Math.abs(shoulder) +
       0.038 * turn;
     const fov = ar < 1 ? 41 : 35;
@@ -131,7 +150,11 @@ export function director(camera) {
       reduced || settings.steady
         ? fov
         : fov -
-          clamp(fov * closer + pulse.punch + tension * 1.65, -0.85, 5.2);
+          clamp(
+            fov * closer + pulse.punch + tension * 1.65 + introEase * 1.8,
+            -0.85,
+            5.6,
+          );
     camera.aspect = aspect;
     camera.lookAt(aim);
     camera.rotateZ(reduced || settings.steady ? 0 : roll);

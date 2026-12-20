@@ -954,6 +954,7 @@ export class Duel {
     for (const f of this.players) {
       f.vx = (f.x - f.oldX) / dt;
       f.vz = (f.z - f.oldZ) / dt;
+      f.gap = distance(p, e);
       plant(f, dt, settings["size" + f.id] * f.w.size);
       if (f.action === "attack" && !f.swung && f.age >= attackWindow(f).start) {
         f.swung = true;

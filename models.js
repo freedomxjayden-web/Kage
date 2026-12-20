@@ -27,21 +27,106 @@ const group = (parent, x = 0, y = 0, z = 0) => {
   parent.add(g);
   return g;
 };
+// Procedural PBR surface maps (woven silk twill, hammered lacquer wear, forged Damascus/Hamon steel)
+function pbrTex(kind) {
+  if (typeof document === "undefined") return null;
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d");
+  if (!g) return null;
+  let seed = kind === "cloth" ? 131 : kind === "armor" ? 419 : 733;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  if (kind === "cloth") {
+    g.fillStyle = "#b8b8b8";
+    g.fillRect(0, 0, 128, 128);
+    // Fine diagonal kimono/linen twill weave
+    for (let y = 0; y < 128; y += 2)
+      for (let x = 0; x < 128; x += 2) {
+        const twill = ((x + y) >> 1) & 3;
+        const v = 165 + (twill === 0 ? 32 : twill === 2 ? -24 : 0) + (rnd() - 0.5) * 18;
+        g.fillStyle = `rgb(${v | 0},${v | 0},${v | 0})`;
+        g.fillRect(x, y, 2, 2);
+      }
+  } else if (kind === "armor") {
+    g.fillStyle = "#888888";
+    g.fillRect(0, 0, 128, 128);
+    // Hammered urushi lacquer micro-dimples + fine battle scuff lines
+    for (let i = 0; i < 260; i++) {
+      const v = 110 + rnd() * 55;
+      g.fillStyle = `rgba(${v | 0},${v | 0},${v | 0},0.35)`;
+      g.beginPath();
+      g.arc(rnd() * 128, rnd() * 128, 2 + rnd() * 4.5, 0, tau);
+      g.fill();
+    }
+    g.strokeStyle = "rgba(220,220,220,0.34)";
+    for (let i = 0; i < 34; i++) {
+      g.lineWidth = 0.6 + rnd() * 0.9;
+      g.beginPath();
+      const x = rnd() * 128,
+        y = rnd() * 128,
+        a = rnd() * PI;
+      g.moveTo(x, y);
+      g.lineTo(x + cos(a) * (10 + rnd() * 22), y + sin(a) * (10 + rnd() * 22));
+      g.stroke();
+    }
+  } else {
+    // Forged katana steel grain + subtle undulating Hamon temper wave
+    g.fillStyle = "#5c5c5c";
+    g.fillRect(0, 0, 128, 128);
+    for (let x = 0; x < 128; x += 2) {
+      const v = 78 + rnd() * 34;
+      g.fillStyle = `rgba(${v | 0},${v | 0},${v | 0},0.45)`;
+      g.fillRect(x, 0, 2, 128);
+    }
+    g.fillStyle = "rgba(235,235,235,0.45)";
+    g.beginPath();
+    g.moveTo(0, 128);
+    for (let x = 0; x <= 128; x += 4)
+      g.lineTo(x, 78 + sin(x * 0.24) * 14 + cos(x * 0.53) * 6);
+    g.lineTo(128, 128);
+    g.closePath();
+    g.fill();
+  }
+  const tex = new T.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = T.RepeatWrapping;
+  tex.repeat.set(kind === "cloth" ? 4 : 2, kind === "steel" ? 3 : 2);
+  return tex;
+}
+function contactShadowTex() {
+  if (typeof document === "undefined") return null;
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d");
+  if (!g) return null;
+  const r = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+  r.addColorStop(0, "rgba(6,4,10,0.68)");
+  r.addColorStop(0.52, "rgba(8,6,14,0.34)");
+  r.addColorStop(1, "rgba(8,6,14,0)");
+  g.fillStyle = r;
+  g.fillRect(0, 0, 64, 64);
+  return new T.CanvasTexture(c);
+}
+const texCloth = pbrTex("cloth"),
+  texArmor = pbrTex("armor"),
+  texSteel = pbrTex("steel"),
+  texContact = contactShadowTex();
+const contactGeo = new T.PlaneGeometry(0.36, 0.44);
 // Cloth, urushi lacquer, skin, forged steel, blade bevel, gilt hardware, and stylized eye glint.
 const materials = [
   ...[
-    [0, 0.87],
-    [0.32, 0.32],
-    [0, 0.56],
-    [0.73, 0.24],
-    [0.49, 0.19],
-    [0.61, 0.29],
+    [0, 0.88, texCloth, 0.011],
+    [0.34, 0.34, texArmor, 0.009],
+    [0, 0.56, null, 0],
+    [0.76, 0.24, texSteel, 0.007],
+    [0.52, 0.18, texSteel, 0.005],
+    [0.64, 0.28, texArmor, 0.007],
   ].map(
-    ([metalness, roughness]) =>
+    ([metalness, roughness, map, bumpScale]) =>
       new T.MeshStandardMaterial({
         vertexColors: true,
         metalness,
         roughness,
+        ...(map ? { bumpMap: map, bumpScale, roughnessMap: map } : {}),
         side: T.DoubleSide,
       }),
   ),
@@ -92,6 +177,7 @@ class Carve {
         ],
       pos = [],
       colors = [],
+      uvs = [],
       ids = [];
     for (let j = 0; j <= m; j++)
       for (let i = 0; i <= n; i++) {
@@ -99,11 +185,12 @@ class Carve {
           a = color(paint);
         pos.push(x, y, z);
         colors.push(a.r * f, a.g * f, a.b * f);
+        uvs.push(i / n, j / m);
         let k = j * (n + 1) + i,
           l = k + n + 1;
         if (i < n && j < m) ids.push(k, k + 1, l, k + 1, l + 1, l);
       }
-    b.push({ pos, colors, ids: flip ? ids.reverse() : ids });
+    b.push({ pos, colors, uvs, ids: flip ? ids.reverse() : ids });
   }
   // Section [height, width radius, depth radius, depth shift, lateral shift, shade]
   shell(c, sections, n = 24, metal = 0, warp = null, from = -PI, to = PI) {
@@ -177,16 +264,19 @@ class Carve {
       if (!p.length) return;
       const pos = [],
         col = [],
+        uv = [],
         ids = [];
       for (const g of p) {
         let offset = pos.length / 3;
         for (let j of g.ids) ids.push(offset + j);
         pos.push(...g.pos);
         col.push(...g.colors);
+        uv.push(...g.uvs);
       }
       let geo = new T.BufferGeometry();
       geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
       geo.setAttribute("color", new T.Float32BufferAttribute(col, 3));
+      geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
       geo.setIndex(ids);
       geo.computeVertexNormals();
       this.joint.add(new T.Mesh(geo, materials[i]));
@@ -1293,6 +1383,32 @@ function torso(root, H, hero) {
     belt.stud(gold, 0.071 * f, -0.136, 0.234, 0.014, 0.02, 0.014);
   }
   belt.stud(trimBright, 0, 0.089, 0.187, 0.027, 0.033, 0.02, 0);
+  // Physical lacquered waist scabbard (刀鞘 Saya) for 無心 (Iaido) & 雪月 (Katana)
+  if (hero === 5 || hero === 1) {
+    const sayaColor = hero === 5 ? 0x16121a : 0x142236;
+    const sayaPts = [
+      [-0.215, 0.055, 0.145],
+      [-0.228, 0.015, -0.08],
+      [-0.235, -0.055, -0.38],
+      [-0.238, -0.145, -0.68],
+      [-0.236, -0.255, -0.94],
+    ];
+    belt.stroke(sayaColor, sayaPts, [0.021, 0.02, 0.019, 0.017, 0.015], 10, 1);
+    // Gold koiguchi (mouth collar), kurikata cord ring, and kojiri end-cap
+    belt.stud(gold, -0.215, 0.056, 0.15, 0.022, 0.024, 0.014);
+    belt.stud(gold, -0.236, -0.255, -0.945, 0.016, 0.016, 0.016);
+    belt.stroke(
+      hero === 5 ? 0x8b1616 : trimAccent,
+      [
+        [-0.205, 0.048, 0.06],
+        [-0.232, 0.032, -0.04],
+        [-0.22, -0.04, -0.16],
+      ],
+      0.007,
+      6,
+      0,
+    );
+  }
   // Sleek character-specific neck silhouette
   if (H) {
     b.shell(
@@ -2025,6 +2141,24 @@ export function warrior(
   dyes = null;
   // Local keyframes drive each sword independently and feed the same IK targets into collision.
 
+  const contactShadows =
+    !bare && texContact
+      ? [0, 1].map(() => {
+          const m = new T.Mesh(
+            contactGeo,
+            new T.MeshBasicMaterial({
+              map: texContact,
+              transparent: true,
+              depthWrite: false,
+              opacity: 0.72,
+            }),
+          );
+          m.rotation.x = -PI / 2;
+          m.renderOrder = 1;
+          root.add(m);
+          return m;
+        })
+      : null;
   const eyeRig = head.getObjectByName("Eyes");
   let stride = 0;
   function pose(t, s = {}, menu = false, dt = 0) {
@@ -2269,6 +2403,14 @@ export function warrior(
       foot.position.y -= 0.11;
       foot.rotation.y = yaw;
       foot.rotation.x = Math.min(0.22, Math.max(0, foot.position.y) * 1.45);
+      if (contactShadows) {
+        const cs = contactShadows[i];
+        const liftH = Math.max(0, foot.position.y);
+        cs.position.set(foot.position.x, 0.006, foot.position.z);
+        cs.rotation.z = -yaw;
+        cs.scale.setScalar(1 + liftH * 1.4);
+        cs.material.opacity = Math.max(0, 0.72 * (1 - liftH * 3.8)) * (1 - dead * 0.65);
+      }
       bend(
         thigh,
         shin,
@@ -2318,7 +2460,7 @@ export function warrior(
   }
   if (!bare)
     root.traverse((o) => {
-      if (o.isMesh) {
+      if (o.isMesh && (!contactShadows || !contactShadows.includes(o))) {
         o.castShadow = true;
         o.receiveShadow = true;
       }

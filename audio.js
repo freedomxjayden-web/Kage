@@ -784,15 +784,15 @@ export function createAudio() {
         );
       }
       // Dynamic low-HP / high-posture O-daiko tension pulse
-      const tense = players.some((f) => f.hp <= 48 || f.posture >= 72);
+      const tense = players.some((f) => f.hp <= 55 || f.posture >= 64);
       if (tense && slow <= 0) {
         pulseTimer -= dt;
         if (pulseTimer <= 0) {
-          const critical = players.some((f) => f.hp <= 26);
-          pulseTimer = pulseBeat % 2 === 0 ? 0.29 : critical ? 0.54 : 0.78;
+          const critical = players.some((f) => f.hp <= 30 || f.posture >= 82);
+          pulseTimer = pulseBeat % 2 === 0 ? 0.27 : critical ? 0.48 : 0.72;
           taiko(
-            pulseBeat % 2 === 0 ? 64 : 54,
-            pulseBeat % 2 === 0 ? 0.16 : 0.24,
+            pulseBeat % 2 === 0 ? 64 : 52,
+            pulseBeat % 2 === 0 ? 0.17 : 0.26,
             pulseBeat % 2 === 0 ? -0.15 : 0.15,
           );
           pulseBeat++;

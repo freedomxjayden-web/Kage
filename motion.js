@@ -33,6 +33,24 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
     (1 - up);
   const sway = sin(t * 1.08 + hero * 0.65) * 0.012 * calm * (1 - up);
   const walk = Math.min(1, abs(speed) * 0.6);
+  // Authentic martial-arts locomotion weight shift (forward pressure / back retreat / strafe banking / stop plant)
+  const sy = sin(s.yaw || 0),
+    cy = cos(s.yaw || 0);
+  const idleMove = action === "idle" && !menu ? 1 : 0;
+  const pace = s.w?.pace || 2.2;
+  const fwdVel = idleMove
+    ? Math.max(-1, Math.min(1, ((s.vx || 0) * sy + (s.vz || 0) * cy) / pace))
+    : 0;
+  const sideVel = idleMove
+    ? Math.max(-1, Math.min(1, ((s.vx || 0) * cy - (s.vz || 0) * sy) / pace))
+    : 0;
+  const stopPulse =
+    idleMove && s.stopPlant > 0 ? Math.sin(PI * (s.stopPlant / 0.15)) : 0;
+  // Proximity Kamae (間合戒備): sink deeper & lock focus when rival steps inside 2.65m lethal blade range
+  const near =
+    idleMove && Number.isFinite(s.gap)
+      ? smooth(clamp((2.65 - s.gap) / 1.15))
+      : 0;
   const { block, recoil, ring } = guardPose(s, H);
   const step = evade(s),
     dodge = step.plant;
@@ -46,7 +64,10 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
     hurt * (s.recoilX || 0) * 2.2 +
     hurt * sin(a * PI * 2.5) +
     fatigue * 0.22 * sin(t * 4);
-  const dead = action === "dead" ? smooth(age / 0.72) : 0;
+  // 2-stage dramatic samurai death collapse (kneel briefly -> topple sideways/forward)
+  const deadRaw = action === "dead" ? clamp(age / 0.88) : 0;
+  const deadKneel = smooth(deadRaw / 0.42);
+  const dead = smooth((deadRaw - 0.34) / 0.66);
   // 無心 (hero 5) Iaido stillness charge: sinks into razor-coiled sheath crouch as still -> 0.5s
   const iaiCharge =
     hero === 5 && action === "idle" && !menu
@@ -61,53 +82,82 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
   const pelvisYaw = linePose.pelvisYaw + step.x * dodge * 0.21;
   const twist = linePose.twist + hurt * (s.recoilX || 0) * 0.34;
   const stanceYaw =
-    block * 0.42 - iaiCharge * 0.06 + walk * 0.054 * sin(stride) + sway;
+    block * 0.42 -
+    iaiCharge * 0.06 -
+    near * 0.065 +
+    sideVel * 0.09 +
+    walk * 0.042 * sin(stride) +
+    sway;
   const lean =
     profile.lean +
     iaiCharge * 0.06 +
+    near * 0.055 +
+    (fwdVel > 0 ? fwdVel * 0.115 : fwdVel * 0.06) +
+    stopPulse * 0.032 +
     fatigue * 0.045 +
-    breath * 0.5 +
+    breath * 0.58 +
     linePose.lean +
     step.lean +
-    block * 0.06 -
-    recoil * 0.096 +
-    ring * 0.032 -
+    block * 0.065 -
+    recoil * 0.155 +
+    ring * 0.036 -
     hurt * 0.39 * (s.recoilZ ?? 1) -
     headHit * 0.16 -
     guardBroken * 0.19 +
     legHit * 0.12 +
-    dead * 0.98;
+    deadKneel * 0.22 +
+    dead * 0.78;
   const hip =
     profile.hip -
-    iaiCharge * 0.069 +
-    breath * 0.66 -
+    iaiCharge * 0.069 -
+    near * 0.042 -
+    Math.abs(fwdVel) * 0.032 -
+    Math.abs(sideVel) * 0.024 -
+    stopPulse * 0.026 +
+    breath * 0.72 -
     linePose.sink -
     step.drop -
-    block * (H ? 0.103 : 0.087) -
-    recoil * 0.028 -
+    block * (H ? 0.11 : 0.092) -
+    recoil * 0.072 -
     hurt * 0.13 -
     guardBroken * 0.145 -
     legHit * 0.12 -
-    walk * (H ? 0.022 : 0.016) * cos(stride * 2) -
-    dead * 0.54 -
+    walk * (H ? 0.011 : 0.008) * cos(stride * 2) -
+    deadKneel * 0.24 -
+    dead * 0.32 -
     0.022 * fatigue;
   const tilt =
-    linePose.tilt + step.tilt - hurt * 0.2 + 0.052 * stagger + ring * 0.024;
+    linePose.tilt +
+    step.tilt -
+    sideVel * 0.095 -
+    hurt * 0.2 +
+    0.052 * stagger +
+    ring * 0.024 +
+    dead * 0.28;
   const shift =
     sway -
     0.009 +
+    fwdVel * 0.045 +
     linePose.shift +
     step.z * step.burst * 0.092 -
     hurt * 0.09 -
-    recoil * 0.042;
+    recoil * 0.078;
   const lateral =
     linePose.lateral +
+    sideVel * 0.035 +
     step.x * step.burst * 0.105 +
     stagger * 0.026 +
     sway * 0.56;
   const shoulderDrive = linePose.shoulderDrive;
   const ready = stance(hero, breath, sway, iaiCharge, menu);
   let { grip, blade, roll } = ready;
+  if (idleMove) {
+    // Weapon tracks center-line readiness during Suriashi movement & close standoff
+    grip.z += fwdVel * 0.032 + near * 0.026;
+    grip.y -= near * 0.034 + stopPulse * 0.016;
+    grip.x += sideVel * 0.024;
+    blade.y -= near * 0.045;
+  }
   if (action === "attack") {
     const bind = s.bound ? up * smooth((age - s.bound) / 0.1) : 0;
     roll += (key.roll - roll) * up;
