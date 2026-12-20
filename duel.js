@@ -155,15 +155,15 @@ export function cancelLead(f) {
   return 0;
 }
 function finish(f) {
-  if (f.action === "attack" && ["cut", "sweep"].includes(f.style)) {
-    f.chain = 0.42;
-    f.chainStep = 1;
-  } else if (f.action === "attack" && f.style === "follow") {
-    f.chain = 0.45;
-    f.chainStep = 2;
-  } else {
-    f.chainStep = 0;
-  }
+      if (f.action === "attack" && ["cut", "sweep"].includes(f.style)) {
+        f.chain = f.id ? 0.5 : 0.42;
+        f.chainStep = 1;
+      } else if (f.action === "attack" && f.style === "follow") {
+        f.chain = f.id ? 0.52 : 0.45;
+        f.chainStep = 2;
+      } else {
+        f.chainStep = 0;
+      }
   if (f.action === "block") f.cool = 0.19;
   enter(f, "idle");
 }
@@ -183,7 +183,15 @@ function decide(f, button, x, z, emit) {
       if (emit) emit("feint", f);
       enter(f, "idle");
     } else {
-      if (f.age + 1e-8 < f.total - cancelLead(f)) return false;
+      // Light katana / dual-blade hit-confirmed combo flow: chain seamlessly into follow/finisher!
+      const hitChain =
+        f.action === "attack" &&
+        f.resolved &&
+        f.id === 1 &&
+        button === "attack" &&
+        ["cut", "sweep", "follow"].includes(f.style);
+      const lead = hitChain ? 0.155 : cancelLead(f);
+      if (f.age + 1e-8 < f.total - lead) return false;
       finish(f);
     }
   }

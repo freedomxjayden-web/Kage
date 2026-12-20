@@ -338,11 +338,10 @@ export function effects(scene, actors, camera, rim) {
       return;
     }
     if (kind === "swing") {
-      const heavy = !f.id;
       const finisher = f.style === "finisher" || f.style === "special";
-      // Actual edge samples draw the swing. Keep decorative arcs for confirmed impacts.
-      if (f.id && (f.style === "finisher" || f.style === "special"))
-        ghost[f.renderIndex].show(0.32);
+      // Light agile combo fighters leave crisp ghost echoes on combos & finishers!
+      if (f.id && (finisher || f.style === "follow"))
+        ghost[f.renderIndex].show(finisher ? 0.34 : 0.2);
       return;
     }
     if (kind === "miss") return;
@@ -385,9 +384,9 @@ export function effects(scene, actors, camera, rim) {
       parry || special || guardBreak ? 1.38 : finisher ? 1.22 : 1.0,
     );
 
-    if (parry || clash || guardBreak || special || finisher) {
-      burst("leaf", pos, 14, palette, 1.35);
-      burst("dust", new V(pos.x, 0.06, pos.z), 12, palette, 1.45);
+    if (parry || clash || guardBreak || special || finisher || (!f.id && kind === "hit")) {
+      burst("leaf", pos, !f.id && !finisher ? 8 : 14, palette, 1.35);
+      burst("dust", new V(pos.x, 0.06, pos.z), !f.id ? 16 : 10, palette, !f.id ? 1.6 : 1.35);
     }
 
     // Dynamic 3D impact lighting
@@ -453,20 +452,28 @@ export function effects(scene, actors, camera, rim) {
       d.life = d.total = 10;
     }
 
+    // Dramatic Heavy vs Light feel contrast: heavy impacts slam the camera & ground,
+    // while light katana hits feel crisp, nimble, and never bog down combo flow!
     weight =
       parry || special || guardBreak
-        ? 1.15
+        ? !f.id
+          ? 1.38
+          : 1.12
         : clash || finisher
-          ? 0.95
+          ? !f.id
+            ? 1.24
+            : 0.88
           : armorHit
-            ? 0.52
+            ? 0.65
             : guard
-              ? 0.28
+              ? !f.id
+                ? 0.42
+                : 0.22
               : dodge
-                ? 0.38
+                ? 0.32
                 : f.id
-                  ? 0.52
-                  : 0.82;
+                  ? 0.36
+                  : 1.08;
     elapsed = 0;
     sign = f.slot ? -1 : 1;
   }

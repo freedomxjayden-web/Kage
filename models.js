@@ -17,7 +17,7 @@ const ink = 0x14121c,
   navy = 0x172039,
   blue = 0x19608b,
   cyan = 0x65b8ba,
-  skin = 0xc58d6b;
+  skin = 0xd4a180;
 const group = (parent, x = 0, y = 0, z = 0) => {
   const g = new T.Group();
   g.position.set(x, y, z);
@@ -28,7 +28,7 @@ const group = (parent, x = 0, y = 0, z = 0) => {
 const materials = [
   [0, 0.87],
   [0.32, 0.32],
-  [0, 0.62],
+  [0, 0.56],
   [0.73, 0.24],
   [0.49, 0.19],
   [0.61, 0.29],
@@ -262,28 +262,28 @@ function face(parent, H, hero) {
   const b = new Carve(parent);
   const eyes = new Carve(b.joint);
   eyes.joint.name = "Eyes";
-  // brow, cheeks, jaw and ears
+  // Sculpted adult samurai cranium, high cheekbones, and chiseled tapered jawline
   b.shell(
     skin,
     [
-      [-0.134, 0.032, 0.05, 0.03],
-      [-0.119, 0.06, 0.076, 0.021],
-      [-0.07, 0.089, 0.098, 0.012],
-      [-0.016, 0.1, 0.107],
-      [0.038, 0.102, 0.105],
-      [0.098, 0.08, 0.083],
-      [0.126, 0],
+      [-0.132, 0.026, 0.044, 0.036],
+      [-0.11, 0.052, 0.072, 0.024],
+      [-0.065, 0.077, 0.095, 0.013],
+      [-0.014, 0.091, 0.105, 0.002],
+      [0.038, 0.094, 0.103],
+      [0.096, 0.076, 0.082],
+      [0.124, 0],
     ],
     32,
   );
   b.shell(
     ink,
     [
-      [-0.137, 0.03, 0.05, -0.03],
-      [-0.04, 0.115, 0.124, -0.012],
-      [0.07, 0.12, 0.127, -0.008],
-      [0.135, 0.08, 0.086],
-      [0.154, 0],
+      [-0.132, 0.028, 0.046, -0.028],
+      [-0.038, 0.106, 0.118, -0.012],
+      [0.07, 0.112, 0.122, -0.008],
+      [0.132, 0.076, 0.084],
+      [0.15, 0],
     ],
     28,
     0,
@@ -293,93 +293,93 @@ function face(parent, H, hero) {
   );
   for (let f of [-1, 1]) {
     const path = (a) => a.map(([x, y, z]) => [f * x, y, z]);
-    b.stud(skin, 0.101 * f, -0.028, -0.005, 0.017, 0.033, 0.024, 0);
-    // The eye follows the orbital ridge. A narrow dark rim keeps it legible under the visor.
+    b.stud(skin, 0.092 * f, -0.026, -0.006, 0.014, 0.031, 0.02, 0);
+    // Sharp, intense samurai brow ridge and narrow predator eyes
     const brow = path([
-      [0.012, 0.025, 0.109],
-      [0.033, 0.03, 0.109],
-      [0.06, 0.031, 0.093],
-      [0.085, 0.023, 0.064],
+      [0.011, 0.022, 0.107],
+      [0.032, 0.027, 0.106],
+      [0.056, 0.029, 0.091],
+      [0.078, 0.022, 0.064],
     ]);
-    b.stroke(skin, brow, [0.006, 0.01, 0.009, 0.003], 9);
+    b.stroke(skin, brow, [0.005, 0.008, 0.007, 0.0025], 9);
     b.stroke(
       ink,
-      brow.map(([x, y, z]) => [x, y + 0.001, z + 0.008]),
-      [0.003, 0.0048, 0.004, 0.0007],
+      brow.map(([x, y, z]) => [x, y + 0.001, z + 0.006]),
+      [0.0022, 0.0036, 0.003, 0.0005],
       7,
     );
     const lid = path([
-      [0.014, 0, 0.108],
-      [0.031, 0.002, 0.108],
-      [0.045, 0.004, 0.104],
-      [0.06, 0.008, 0.097],
-      [0.077, 0.014, 0.077],
+      [0.014, 0.001, 0.106],
+      [0.03, 0.003, 0.106],
+      [0.044, 0.005, 0.101],
+      [0.058, 0.009, 0.094],
+      [0.073, 0.015, 0.075],
     ]);
-    b.stroke(0x533528, lid, [0.001, 0.009, 0.01, 0.007, 0.0005], 10);
+    b.stroke(0x3a231c, lid, [0.0008, 0.0062, 0.0068, 0.0046, 0.0004], 10);
     eyes.stroke(
-      0xe1d6bf,
-      lid.map(([x, y, z]) => [x, y - 0.001, z + 0.006]),
-      [0.0005, 0.0055, 0.0065, 0.004, 0],
+      0xeae2d2,
+      lid.map(([x, y, z]) => [x, y - 0.0008, z + 0.0052]),
+      [0.0004, 0.0038, 0.0044, 0.0028, 0],
       10,
     );
     eyes.stud(
-      H ? 0x644329 : hero === 2 ? 0x71604c : 0x47544c,
-      0.04 * f,
-      0.002,
-      0.117,
-      0.0048,
-      0.006,
+      H ? 0x6b4123 : hero === 2 ? 0x6a5896 : hero === 5 ? 0x3b444e : 0x3e5964,
+      0.039 * f,
       0.003,
+      0.114,
+      0.0036,
+      0.0044,
+      0.0024,
       0,
       12,
     );
-    eyes.stud(0x17151a, 0.04 * f, 0.002, 0.12, 0.0027, 0.0048, 0.0016, 0, 12);
-    eyes.stud(0xfff4dc, 0.038 * f, 0.0042, 0.1217, 0.0012, 0.0012, 0.0007, 0);
+    eyes.stud(0x131118, 0.039 * f, 0.003, 0.1168, 0.0021, 0.0036, 0.0014, 0, 12);
+    eyes.stud(0xfff9ec, 0.037 * f, 0.0046, 0.1182, 0.0011, 0.0011, 0.0006, 0);
     b.stroke(
       skin,
       path([
-        [0.014, -0.008, 0.11],
-        [0.041, -0.007, 0.11],
-        [0.068, 0.003, 0.087],
+        [0.014, -0.006, 0.108],
+        [0.04, -0.005, 0.107],
+        [0.064, 0.004, 0.085],
       ]),
-      [0.001, 0.002, 0.0004],
+      [0.0008, 0.0016, 0.0003],
       8,
     );
     b.stroke(
-      0x864835,
+      0x8b5844,
       path([
-        [0.018, -0.008, 0.105],
-        [0.048, -0.009, 0.103],
-        [0.081, 0.003, 0.072],
+        [0.018, -0.007, 0.102],
+        [0.046, -0.008, 0.1],
+        [0.075, 0.003, 0.07],
       ]),
-      [0.001, 0.003, 0.0005],
+      [0.0008, 0.0022, 0.0004],
     );
     if (!H)
       b.stroke(
         skin,
         path([
-          [0.015, 0.016, 0.106],
-          [0.011, -0.007, 0.116],
-          [0.012, -0.036, 0.133],
+          [0.012, 0.014, 0.104],
+          [0.009, -0.008, 0.114],
+          [0.01, -0.035, 0.128],
         ]),
-        [0.006, 0.012, 0.014],
+        [0.0045, 0.0085, 0.01],
       );
   }
-  // A continuous bridge joins the brow to the mask, with separate nostril shadows.
+  // Refined straight samurai nose bridge
   b.shell(
     skin,
     [
-      [0.031, 0.01, 0.009, 0.1],
-      [0.006, 0.012, 0.013, 0.108],
-      [-0.021, 0.015, 0.017, 0.115],
-      [-0.037, 0.022, 0.016, 0.122],
-      [-0.043, 0.015, 0.007, 0.118],
+      [0.028, 0.008, 0.008, 0.098],
+      [0.004, 0.009, 0.011, 0.106],
+      [-0.021, 0.011, 0.014, 0.114],
+      [-0.036, 0.016, 0.013, 0.12],
+      [-0.042, 0.012, 0.006, 0.115],
     ],
     20,
   );
   if (!H)
     for (const side of [-1, 1])
-      b.stud(0x754c39, 0.013 * side, -0.041, 0.133, 0.004, 0.002, 0.002, 2);
+      b.stud(0x7c5340, 0.011 * side, -0.04, 0.127, 0.0032, 0.0016, 0.0016, 2);
   eyes.finish();
   if (H) {
     // Sculpted iron menpo, hooked nose, layered cheek ridges and gilt tusks
@@ -679,60 +679,50 @@ function face(parent, H, hero) {
           5,
         );
     if (hero === 5) {
-      // Unmasked iaido master. The lip and cheek planes follow the underlying jaw.
+      // Unmasked veteran iaido master: calm sculpted lips, subtle cheek scar, weathered jaw shadow
       b.stroke(
-        0x754a3d,
+        0x7a4d40,
         [
-          [-0.026, -0.077, 0.108],
-          [0, -0.079, 0.115],
-          [0.026, -0.077, 0.108],
+          [-0.022, -0.072, 0.102],
+          [0, -0.074, 0.108],
+          [0.022, -0.072, 0.102],
         ],
-        [0.0007, 0.002, 0.0007],
+        [0.0006, 0.0018, 0.0006],
         10,
         2,
       );
       b.stroke(
-        0xa56f5c,
+        0xb37b66,
         [
-          [-0.021, -0.082, 0.109],
-          [0, -0.085, 0.115],
-          [0.021, -0.082, 0.109],
+          [-0.018, -0.077, 0.103],
+          [0, -0.08, 0.109],
+          [0.018, -0.077, 0.103],
         ],
-        [0.0007, 0.003, 0.0007],
+        [0.0006, 0.0024, 0.0006],
         10,
         2,
       );
-      for (const f of [-1, 1]) {
-        b.stroke(
-          skin,
-          [
-            [f * 0.023, -0.049, 0.115],
-            [f * 0.032, -0.06, 0.11],
-            [f * 0.039, -0.076, 0.104],
-          ],
-          [0.0025, 0.002, 0.0005],
-          8,
-        );
-        b.stroke(
-          0xa5795e,
-          [
-            [f * 0.066, -0.023, 0.088],
-            [f * 0.074, -0.043, 0.08],
-            [f * 0.057, -0.063, 0.094],
-          ],
-          [0.001, 0.0018, 0.0003],
-          8,
-          2,
-        );
-      }
+      // Subtle diagonal sword scar across right cheek
       b.stroke(
-        skin,
+        0x9c6554,
         [
-          [-0.02, -0.109, 0.102],
-          [0, -0.114, 0.108],
-          [0.02, -0.109, 0.102],
+          [0.042, -0.012, 0.098],
+          [0.056, -0.034, 0.088],
+          [0.048, -0.056, 0.09],
         ],
-        [0.002, 0.004, 0.002],
+        [0.0005, 0.0016, 0.0005],
+        8,
+        2,
+      );
+      // Weathered short chin stubble / goatee accent
+      b.stroke(
+        0x222028,
+        [
+          [-0.016, -0.104, 0.095],
+          [0, -0.112, 0.099],
+          [0.016, -0.104, 0.095],
+        ],
+        [0.0018, 0.0036, 0.0018],
         10,
       );
     }
@@ -1199,9 +1189,17 @@ function torso(root, H, hero) {
     obj.children[0].frustumCulled = false;
     tails.push({ obj, geo, cloak: H && hero !== 4 });
   }
-  if (!H)
-    for (let part of body.children)
-      if (part.isMesh) part.scale.set(0.8, 1.03, 0.84);
+  // Per-hero anatomical torso build (sculpted distinct body types across all 6 warriors)
+  const torsoBuild = [
+    [1.06, 1.0, 1.07], // 0 赤鬼: broad powerful warlord
+    [0.8, 1.03, 0.84], // 1 雪月: razor-lean agile swordsman
+    [0.74, 1.0, 0.78], // 2 影鴉: compact wiry shinobi
+    [0.88, 1.04, 0.89], // 3 白鶴: tall slender aristocratic spearman
+    [1.1, 0.99, 1.11], // 4 不動: barrel-chested immovable temple monk
+    [0.83, 1.04, 0.85], // 5 無心: tall disciplined lean swordmaster
+  ][hero] || [1, 1, 1];
+  for (let part of body.children)
+    if (part.isMesh) part.scale.set(...torsoBuild);
   return { body, head, tails };
 }
 function limb(root, H, f, hero = H ? 0 : 1) {
@@ -1759,10 +1757,19 @@ export function warrior(
       grip,
       q,
     } = motion(t, s, H, menu, stride, hero);
-    const width = settings["shoulder" + id],
-      leg = settings["legs" + id],
-      headSize = settings["head" + id];
-    root.scale.setScalar(settings["size" + id]);
+    // Per-hero heroic proportions (size, head, shoulder, legs) stacking cleanly with tuning sliders
+    const heroScale = [
+      [1.02, 0.98, 1.05, 1.0], // 0 赤鬼: towering juggernaut
+      [1.0, 0.98, 0.99, 1.01], // 1 雪月: sleek 8-head katana master
+      [0.985, 0.94, 0.91, 1.01], // 2 影鴉: compact agile assassin
+      [1.03, 0.94, 0.9, 1.03], // 3 白鶴: tall slender crane lancer
+      [1.02, 0.99, 1.04, 0.98], // 4 不動: heavy rooted monk
+      [1.01, 0.95, 0.96, 1.02], // 5 無心: tall poised iai master
+    ][hero] || [1, 1, 1, 1];
+    const width = settings["shoulder" + id] * heroScale[2],
+      leg = settings["legs" + id] * heroScale[3],
+      headSize = settings["head" + id] * heroScale[1];
+    root.scale.setScalar(settings["size" + id] * heroScale[0]);
     const rise = (leg - 1) * 0.853 * (1 - dead);
     body.position.set(0.032 * stagger + sway * 0.6, hip + rise, shift);
     body.rotation.set(lean, stanceYaw + twist + sway * 1.8, tilt);
@@ -1839,31 +1846,31 @@ export function warrior(
       V(f * 0.221 * width, 0.447 - pull * 0.024, 0).applyMatrix4(body.matrix),
     );
     if (second) {
+      // 影鴉 dual-kodachi choreography: X-crossed block, alternating left/right strikes, twin scissor finisher
       const cut = s.action === "attack",
         left = s.style === "follow" || s.style === "retreat";
-      const slash = cut
-        ? s.style === "finisher" || s.style === "special"
-          ? 0.82
-          : left
-            ? 1
-            : 0.12
-        : 0;
-      const guard = menu
+      const scissor = cut && (s.style === "finisher" || s.style === "special");
+      const slash = cut ? (scissor ? 0.76 : left ? 1 : 0.14) : 0;
+      const idleGuard = menu
         ? V(-0.24, 0.87 + breath + rise, 0.38)
-        : V(-0.345, 1.03 + breath + rise, 0.342);
+        : V(-0.34, 0.96 + breath + rise, 0.36);
+      const xBlock = V(-0.12, 1.02 + rise, 0.44);
+      const guard = idleGuard.lerp(xBlock, block);
       second.sword.position.copy(guard.lerp(grip, slash));
+      const baseDir = menu
+        ? V(-0.74, 0.22, 0.64)
+        : V(-0.46, 0.72, 0.46).lerp(V(0.58, 0.66, 0.48), block);
       second.sword.quaternion
-        .setFromUnitVectors(
-          V(0, 1, 0),
-          (menu ? V(-0.74, 0.22, 0.64) : V(-0.46, 0.74, 0.42)).normalize(),
-        )
+        .setFromUnitVectors(V(0, 1, 0), baseDir.normalize())
         .slerp(q, slash);
-      if (left && cut) grip.set(0.32, 1.12 + rise, 0.32);
-      else grip.x += 0.12 * (1 - up);
+      if (left && cut) grip.set(0.32, 1.08 + rise, 0.32);
+      else if (!block) grip.x += 0.12 * (1 - up);
       if (left && cut)
         q.setFromUnitVectors(V(0, 1, 0), V(0.45, 0.36, 0.72).normalize());
-      if (s.style === "finisher" || s.style === "special")
-        second.sword.position.x -= 0.18 * drive;
+      if (scissor) {
+        second.sword.position.x -= 0.22 * drive;
+        second.sword.position.y += 0.08 * pull;
+      }
       if (dead) second.sword.position.lerp(V(-0.28, 0.28, 0.43), dead);
       const v = second.sword.position
         .clone()
@@ -1956,6 +1963,7 @@ export function warrior(
     body,
     grips,
     id,
+    hero,
     hero,
     second,
   };

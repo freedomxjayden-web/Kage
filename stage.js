@@ -330,11 +330,17 @@ export function stage(scene, dome) {
 // Store real sword positions to trace the cutting edge, even when time slows.
 export function trail(scene, actor) {
   const heavy = actor.id === 0;
+  const heroPalettes = [
+    [0x8f0f15, 0xff3b14, 0xffe388, 0xff8c28], // 0 赤鬼: blazing crimson-gold
+    [0x128ae8, 0x42ebff, 0xffffff, 0xb8f8ff], // 1 雪月: razor ice cyan-white
+    [0x3d1278, 0x8c4bff, 0xe8dcff, 0xa87aff], // 2 影鴉: phantom violet-indigo
+    [0x28629c, 0x7ac4f0, 0xf6fcff, 0x9ed8f8], // 3 白鶴: silver-azure crane mist
+    [0x135e46, 0x35b882, 0xffe07d, 0x52d69a], // 4 不動: mountain jade & amber
+    [0x566078, 0xd8e6fa, 0xfff8dc, 0xc2d4ec], // 5 無心: pure moonlight silver-gold
+  ];
   const gradient = (
-    heavy
-      ? [0x99121a, 0xff4518, 0xffe28a, 0xff9b38]
-      : [0x1590e8, 0x45e8ff, 0xffffff, 0xb8f8ff]
-  ).map((c) => new T.Color(c).multiplyScalar(heavy ? 1.9 : 2.1));
+    heroPalettes[actor.hero] || heroPalettes[heavy ? 0 : 1]
+  ).map((c) => new T.Color(c).multiplyScalar(heavy ? 2.0 : 2.15));
   let lastSample = -1;
   const N = 12,
     subdivisions = 4,
