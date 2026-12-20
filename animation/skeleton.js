@@ -51,12 +51,13 @@ export function skeleton(root, body, head, waist) {
     );
     const yaw = pelvisYaw + twist + stanceYaw;
     const look = -Math.min(1.1, Math.max(-1.1, yaw)) * 0.95;
-    neck.rotation.set(-lean * 0.43, look * 0.54, -tilt * 0.34, "YXZ");
+    neck.rotation.set(-lean * 0.34, look * 0.54, -tilt * 0.34, "YXZ");
+    // Kurosawa killer gaze: tuck chin slightly down under brow/kasa brim instead of stiff chin-up stare
     head.rotation.set(
-      0.045 -
-        lean * 0.31 +
+      0.105 -
+        lean * 0.18 +
         (fallen ? -0.36 * hurt : 0) +
-        block * 0.033 +
+        block * 0.038 +
         dead * 0.66,
       look * 0.46,
       -tilt * 0.24 + 0.028 * stagger,

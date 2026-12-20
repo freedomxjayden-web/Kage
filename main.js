@@ -36,7 +36,8 @@ const renderer = new T.WebGLRenderer({
 const optics = pipeline(renderer, scene, camera),
   cameraRig = director(camera);
 let dim = 1;
-const lights = new T.HemisphereLight(0xffefe1, 0xe4989f, 0.85);
+// Kurosawa / Ghost of Tsushima Chiaroscuro lighting: deep shadow contrast + razor-sharp golden & moonlight rim edges
+const lights = new T.HemisphereLight(0xffe7cf, 0x1d2034, 0.48);
 scene.add(lights);
 function light(x, y, z, c, i) {
   let l = new T.DirectionalLight(c, i);
@@ -44,10 +45,10 @@ function light(x, y, z, c, i) {
   scene.add(l);
   return l;
 }
-light(-4, 6, 3, 0xffdfb3, 1.82);
-light(3, 3, -4, 0xff8c48, 1.95);
-light(5, 1, 1, 0xb7ceff, 0.74);
-const rim = light(-2.6, 2.9, -4, 0xb5e5ff, 0.85);
+light(-3.6, 5.4, 3.2, 0xffd5a2, 2.25);
+light(3.4, 2.8, -4.6, 0xff823a, 2.55);
+light(5.2, 1.2, 1.4, 0x8ea8e6, 0.44);
+const rim = light(-2.8, 3.2, -4.5, 0xc7e8ff, 1.35);
 const cast = roster.map((r) => warrior(scene, !r.frame, false, r.hero));
 const syncMenu = menuControls(() => pick(selected));
 const names = {
@@ -136,8 +137,9 @@ function size() {
 function frame(y) {
   camera.aspect = aspect;
   camera.fov = (2 * Math.atan(height / 24) * 180) / Math.PI;
-  camera.position.set(0, y, 12);
-  camera.lookAt(0, y, 0);
+  // Subtle heroic low-angle cinema shot looking slightly UP at the samurai silhouette
+  camera.position.set(0, y - 0.18, 12);
+  camera.lookAt(0, y + 0.04, 0);
   camera.updateProjectionMatrix();
 }
 function pick(i) {
@@ -172,20 +174,21 @@ function pick(i) {
 function display(dt) {
   let small = aspect <= 1;
   height = small
-    ? Math.max(2.69, 1.39 / aspect)
-    : Math.max(1.625, 1.81 / aspect);
+    ? Math.max(2.74, 1.46 / aspect)
+    : Math.max(1.86, 2.02 / aspect);
   const top =
-    1.96 +
+    2.02 +
     (settings["size" + roster[selected].frame] - 1) * 1.7 +
     (settings["legs" + roster[selected].frame] - 1) * 0.853;
-  frame(top - height * (small ? 0.384 : 0.39));
+  frame(top - height * (small ? 0.42 : 0.425));
   transition = Math.max(0, transition - dt);
   cast.forEach(({ root, pose }, i) => {
     root.visible = i === selected;
     if (!root.visible) return;
+    // Dramatic bladed 3/4 cinema profile (facing toward left-center like a movie poster)
     root.rotation.y =
-      -0.64 + 0.042 * Math.sin(time * 0.74) + transition ** 2 * 2;
-    const shiftX = small ? 0.104 : aspect < 1.5 ? 0.228 : 0.177;
+      -0.78 + 0.036 * Math.sin(time * 0.74) + transition ** 2 * 2;
+    const shiftX = small ? 0.104 : aspect < 1.5 ? 0.228 : 0.188;
     root.position.set(shiftX * aspect * height, 0, 0);
     pose(time, {}, true);
   });

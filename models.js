@@ -408,21 +408,21 @@ function face(parent, H, hero) {
       18,
       2,
     );
-    // Iconic crimson-lacquer silk blindfold (目隠し) wrapped tightly over the eyes with gold edge trim
+    // Iconic narrow blood-crimson silk blindfold (目隠し) wrapped taut over the eyes
     b.shell(
-      0x8b1616,
+      0x7c1111,
       [
-        [-0.016, 0.103, 0.111, 0.005],
-        [0.002, 0.107, 0.116, 0.005],
-        [0.024, 0.108, 0.116, 0.004],
-        [0.038, 0.104, 0.112, 0.002],
+        [-0.011, 0.104, 0.112, 0.005],
+        [0.004, 0.106, 0.115, 0.005],
+        [0.019, 0.106, 0.115, 0.004],
+        [0.029, 0.103, 0.111, 0.002],
       ],
       40,
       0,
-      ([x, y, z, a], t) => [x, y + 0.005 * cos(t * 2), z, a],
+      ([x, y, z, a], t) => [x, y + 0.004 * cos(t * 2), z, a],
     );
-    b.trim(gold, -0.013, 0.104, 0.113, 0.0028, 0.005);
-    b.trim(gold, 0.035, 0.106, 0.114, 0.0028, 0.003);
+    b.trim(gold, -0.009, 0.104, 0.113, 0.0022, 0.005);
+    b.trim(gold, 0.027, 0.105, 0.113, 0.0022, 0.003);
     // High charcoal-indigo ronin scarf/collar (襟卷) shielding lower jaw & mouth
     b.shell(
       0x1c1e2a,
@@ -621,90 +621,77 @@ function face(parent, H, hero) {
         );
       }
     } else {
-      // 白鶴 (3): Sculpted Silver-Ivory & Gold Samurai Half-Menpo (白銀鶴面)
+      // 白鶴 (3): Ghost-of-Tsushima style angular Silver-Ivory Half-Menpo (白銀半面具) under deep obsidian visor shadow
       b.shell(
-        0xe4eaf2,
+        0xd8dfe8,
         [
-          [-0.148, 0.044, 0.058, 0.038],
-          [-0.128, 0.078, 0.108, 0.018],
-          [-0.098, 0.092, 0.119, 0.012],
-          [-0.068, 0.098, 0.121, 0.01],
-          [-0.036, 0.106, 0.114, 0.006],
-          [-0.018, 0.108, 0.107, 0.003],
+          [-0.146, 0.044, 0.056, 0.038],
+          [-0.124, 0.074, 0.104, 0.018],
+          [-0.092, 0.088, 0.115, 0.012],
+          [-0.06, 0.094, 0.116, 0.009],
+          [-0.034, 0.099, 0.109, 0.005],
         ],
         30,
         1,
+        ([x, y, z, a], t) => [x * (1 + 0.04 * abs(sin(t))), y, z, a],
       );
-      // Crisp sculpted crane-crest nose guard
+      // Angular sculpted nose-bridge guard
       b.shell(
-        0xf4f7fc,
+        0xeaf0f6,
         [
-          [-0.058, 0.015, 0.014, 0.117],
-          [-0.044, 0.03, 0.019, 0.126],
-          [-0.028, 0.021, 0.017, 0.133],
-          [0.008, 0.011, 0.008, 0.11],
+          [-0.062, 0.012, 0.012, 0.116],
+          [-0.044, 0.022, 0.017, 0.125],
+          [-0.026, 0.016, 0.015, 0.129],
         ],
-        14,
+        12,
         1,
       );
       for (let f of [-1, 1]) {
         const p = (a) => a.map(([x, y, z]) => [f * x, y, z]);
-        // Sculpted azure & gold wing-cheek ridges
+        // Sharp dark-steel cheek bevel lines & subtle gold filigree (zero goofy cartoon mouth!)
         b.stroke(
-          0x48769c,
+          0x202938,
           p([
-            [0.022, -0.052, 0.126],
-            [0.056, -0.034, 0.118],
-            [0.088, -0.016, 0.086],
+            [0.014, -0.068, 0.124],
+            [0.048, -0.052, 0.118],
+            [0.084, -0.034, 0.088],
           ]),
-          [0.0035, 0.007, 0.0025],
+          [0.0022, 0.0036, 0.0018],
           6,
           1,
         );
         b.stroke(
           gold,
           p([
-            [0.018, -0.028, 0.125],
-            [0.055, -0.022, 0.114],
-            [0.095, -0.01, 0.074],
+            [0.016, -0.036, 0.123],
+            [0.054, -0.032, 0.112],
+            [0.092, -0.022, 0.076],
           ]),
-          [0.0022, 0.0042, 0.002],
+          [0.0018, 0.003, 0.0015],
           6,
           1,
         );
-        // Dark iron breath-slit across lower menpo (sleek, aristocratic, zero goofy fangs)
+        // Sculpted metallic jaw plate edge & kabuto tie
         b.stroke(
-          0x18202c,
+          0x3c5875,
           p([
-            [0, -0.088, 0.132],
-            [0.03, -0.09, 0.129],
-            [0.06, -0.082, 0.112],
+            [0, -0.126, 0.124],
+            [0.038, -0.114, 0.126],
+            [0.076, -0.098, 0.094],
           ]),
-          [0.007, 0.008, 0.002],
-          6,
-          1,
-        );
-        // Gold chin-ridge & azure kabuto cord
-        b.stroke(
-          gold,
-          p([
-            [0, -0.126, 0.126],
-            [0.038, -0.114, 0.128],
-            [0.074, -0.1, 0.096],
-          ]),
-          [0.004, 0.006, 0.001],
+          [0.0035, 0.005, 0.001],
           6,
           1,
         );
         b.stroke(
-          0x48769c,
+          0x324b66,
           p([
-            [0.126, 0.036, 0.008],
-            [0.109, -0.058, 0.045],
-            [0.078, -0.124, 0.075],
-            [0, -0.154, 0.085],
+            [0.124, 0.032, 0.008],
+            [0.106, -0.058, 0.045],
+            [0.076, -0.124, 0.075],
+            [0, -0.152, 0.084],
           ]),
-          0.009,
+          0.008,
         );
       }
     }
@@ -900,157 +887,176 @@ function face(parent, H, hero) {
         );
     if (hero !== 1) {
       if (hero === 2) {
-        // 影鴉: Sleek close-fitting shinobi hood (no chunky knit beanie!)
+        // 影鴉: Lethal Ghost-of-Tsushima / Sekiro Shinobi Assassin cowl + iron half-mask (no goofy bird beak!)
         b.shell(
-          ink,
+          0x12101a,
           [
-            [0.03, 0.104, 0.108],
-            [0.082, 0.106, 0.109],
-            [0.128, 0.072, 0.078],
-            [0.146, 0],
+            [0.024, 0.106, 0.112],
+            [0.082, 0.108, 0.114],
+            [0.13, 0.074, 0.08],
+            [0.148, 0],
           ],
           32,
+          0,
+          cloth,
         );
-        // Dark iridescent raven-wing plumage (midnight indigo + cold moonlight silver)
-        for (let f of [-1, 1])
-          for (let j = 0; j < 4; j++) {
-            b.stroke(
-              j % 2 ? 0x9aa8cc : 0x2e2848,
-              [
-                [0.078 * f, 0.048, 0.078],
-                [0.132 * f, 0.082 - j * 0.025, 0.018],
-                [0.194 * f, 0.158 - j * 0.048, -0.19],
-              ],
-              [0.007, 0.024, 0.001],
-              6,
-              1,
-            );
-          }
-        b.stroke(
-          iron,
+        // Sculpted angular dark-iron shinobi half-menpo (面頰鐵甲)
+        b.shell(
+          0x1e1d28,
           [
-            [0, -0.023, 0.119],
-            [0, -0.058, 0.18],
-            [0, -0.111, 0.206],
+            [-0.138, 0.05, 0.068, 0.03],
+            [-0.098, 0.086, 0.115, 0.014],
+            [-0.052, 0.098, 0.122, 0.01],
+            [-0.022, 0.102, 0.116, 0.006],
           ],
-          [0.034, 0.022, 0.001],
-          8,
+          24,
           1,
         );
-        b.trim(0x28233c, 0.052, 0.108, 0.114, 0.011);
-        b.stud(gold, 0, 0.052, 0.121, 0.02, 0.022, 0.007);
-        b.stud(0x9a6cff, 0, 0.052, 0.128, 0.009, 0.009, 0.005, 6);
-      } else {
-        // 無心 (5): Sleek swept-back Ronin hair & high samurai topknot (no blocky ribbed beanie!)
+        // Sleek brushed dark-steel forehead plate (hitai-ate) & crimson-gold crest stud
         b.shell(
-          0x111119,
+          0x2c2b3a,
           [
-            [0.032, 0.102, 0.106],
-            [0.086, 0.103, 0.108],
-            [0.13, 0.068, 0.076],
-            [0.145, 0],
+            [0.026, 0.107, 0.116, 0.005],
+            [0.058, 0.109, 0.118, 0.004],
+          ],
+          20,
+          1,
+          null,
+          -0.95,
+          0.95,
+        );
+        b.trim(0x6e688a, 0.027, 0.108, 0.117, 0.0025, 0.005, 0, -0.95, 0.95, 1);
+        b.trim(0x6e688a, 0.057, 0.109, 0.119, 0.0025, 0.004, 0, -0.95, 0.95, 1);
+        // Swept-back dark silk shinobi headband tails fluttering in the wind
+        for (let f of [-1, 1])
+          b.stroke(
+            0x2a2442,
+            [
+              [0, 0.038, -0.114],
+              [0.085 * f, 0.012, -0.185],
+              [0.17 * f, -0.095, -0.295],
+            ],
+            [0.015, 0.02, 0.004],
+          );
+      } else {
+        // 無心 (5): Wild windswept Vagabond/Sekiro Ronin long hair + high samurai topknot + narrow crimson tails
+        b.shell(
+          0x0e0f16,
+          [
+            [0.028, 0.104, 0.108],
+            [0.086, 0.105, 0.11],
+            [0.132, 0.07, 0.078],
+            [0.147, 0],
           ],
           36,
         );
-        for (let j = 0; j < 20; j++) {
-          const a = (tau * j) / 20;
+        // Long layered jet-black ronin hair locks sweeping over nape & shoulders
+        for (let j = 0; j < 26; j++) {
+          const a = (tau * j) / 26;
+          const back = cos(a) < 0.25;
           b.stroke(
-            j % 4 ? 0x111119 : 0x242632,
-            [
-              [0.104 * sin(a), 0.038, 0.106 * cos(a)],
-              [0.095 * sin(a), 0.108, 0.098 * cos(a) - 0.012],
-              [0.02 * sin(a), 0.148, -0.042],
-            ],
-            [0.005, 0.0055, 0.003],
+            j % 5 ? 0x0e0f16 : 0x222533,
+            back
+              ? [
+                  [0.104 * sin(a), 0.052, 0.106 * cos(a)],
+                  [0.118 * sin(a), -0.045, 0.118 * cos(a) - 0.028],
+                  [0.136 * sin(a) * (1 + (j % 3) * 0.08), -0.185 - (j % 4) * 0.025, 0.112 * cos(a) - 0.078],
+                ]
+              : [
+                  [0.104 * sin(a), 0.036, 0.106 * cos(a)],
+                  [0.096 * sin(a), 0.11, 0.098 * cos(a) - 0.014],
+                  [0.022 * sin(a), 0.148, -0.044],
+                ],
+            back ? [0.009, 0.011, 0.002] : [0.006, 0.006, 0.003],
           );
         }
-        // High swept samurai topknot + gold hair tie
+        // High swept samurai topknot + dark gold hair tie
         b.stroke(
-          0x111119,
+          0x0e0f16,
           [
-            [0, 0.142, -0.035],
-            [0, 0.188, -0.072],
-            [0, 0.155, -0.135],
+            [0, 0.142, -0.038],
+            [0, 0.194, -0.078],
+            [0, 0.145, -0.165],
           ],
           [0.028, 0.034, 0.008],
           12,
         );
-        b.trim(gold, 0.148, 0.034, 0.038, 0.006, -0.038);
-        // Flowing crimson blindfold knot & twin silk tails behind 無心's head
-        b.stud(0x8b1616, 0, 0.014, -0.114, 0.02, 0.018, 0.016);
+        b.trim(gold, 0.148, 0.033, 0.036, 0.005, -0.04);
+        // Long dramatic flowing crimson blindfold silk ribbons
+        b.stud(0x7c1111, 0, 0.01, -0.114, 0.018, 0.016, 0.014);
         for (let f of [-1, 1])
           b.stroke(
-            0x8b1616,
+            0x7c1111,
             [
-              [0, 0.014, -0.114],
-              [0.092 * f, -0.018, -0.162],
-              [0.178 * f, -0.115, -0.228],
+              [0, 0.01, -0.114],
+              [0.105 * f, -0.015, -0.185],
+              [0.21 * f, -0.135, -0.31],
             ],
-            [0.014, 0.019, 0.004],
+            [0.013, 0.018, 0.004],
           );
       }
       return b.finish();
     }
     const hatBegin = b.parts.map((p) => p.length);
-    // Woven kasa. Alternating over-under straw strips and bamboo ribs.
+    // Iconic Massive Low-Slanted Wandering Ronin Kasa (巨幅低扣竹編浪人笠 — casting deep shadow across eyes!)
     b.shell(
-      0x502d1b,
+      0x432415,
       [
-        [0.004, 0.372],
-        [0.012, 0.374],
-        [0.19, 0.067],
-        [0.202, 0],
+        [-0.02, 0.468],
+        [-0.01, 0.47],
+        [0.175, 0.068],
+        [0.19, 0],
       ],
-      80,
+      84,
       0,
-      ([x, y, z, a], t, j) => [x, y - 0.042 * z, z, j < 2 ? 0.5 : 1],
+      ([x, y, z, a], t, j) => [x, y - 0.15 * z, z, j < 2 ? 0.44 : 1],
     );
-    b.grid(240, 35, 0xce9148, (u, v, i, j) => {
-      let r = 0.374 - 0.31 * v,
+    b.grid(240, 35, 0xbd8240, (u, v, i, j) => {
+      let r = 0.47 - 0.39 * v,
         t = tau * u;
       return [
         sin(t) * r,
-        0.015 + 0.178 * v - 0.042 * cos(t) * r + 0.0025 * sin(i * 7 + j * 3),
+        -0.008 + 0.185 * v - 0.15 * cos(t) * r + 0.0025 * sin(i * 7 + j * 3),
         r * cos(t),
-        0.52 + 0.24 * sin(77 * i) + 0.15 * cos(i * 8 + j * 17) + 0.15 * (j % 2),
+        0.48 + 0.24 * sin(77 * i) + 0.15 * cos(i * 8 + j * 17) + 0.15 * (j % 2),
       ];
     });
     for (let i = 0; i < 48; i++) {
       let t = (tau * i) / 48;
       b.stroke(
-        i % 4 ? 0x805125 : 0x55321f,
-        [0.376, 0.215, 0.064].map((r) => [
+        i % 4 ? 0x73471e : 0x472817,
+        [0.472, 0.265, 0.072].map((r) => [
           sin(t) * r,
-          0.018 + (0.376 - r) * 0.576 - 0.042 * cos(t) * r,
+          -0.004 + (0.472 - r) * 0.47 - 0.15 * cos(t) * r,
           r * cos(t),
         ]),
-        i % 4 ? 0.0014 : 0.003,
+        i % 4 ? 0.0016 : 0.0034,
       );
     }
-    for (let r of [0.375, 0.356, 0.35, 0.198, 0.098, 0.09])
+    for (let r of [0.471, 0.448, 0.44, 0.255, 0.118, 0.108])
       b.stroke(
-        0x58311a,
+        0x4c2915,
         Array.from({ length: 81 }, (_, i) => [
           r * sin((i * PI) / 40),
-          0.018 + (0.375 - r) * 0.576 - 0.042 * cos((i * PI) / 40) * r,
+          -0.004 + (0.471 - r) * 0.47 - 0.15 * cos((i * PI) / 40) * r,
           r * cos((i * PI) / 40),
         ]),
-        r > 0.37 ? 0.006 : 0.0025,
+        r > 0.46 ? 0.007 : 0.0028,
       );
     b.shell(
       navy,
       [
-        [0.184, 0.086],
-        [0.201, 0.069],
-        [0.211, 0.04],
-        [0.211, 0],
+        [0.172, 0.09],
+        [0.19, 0.072],
+        [0.202, 0.042],
+        [0.202, 0],
       ],
       40,
     );
-    b.trim(gold, 0.203, 0.061, 0.061, 0.003);
+    b.trim(gold, 0.192, 0.064, 0.064, 0.003);
     b.parts.forEach((pieces, k) => {
       for (let part of pieces.slice(hatBegin[k]))
-        for (let j = 1; j < part.pos.length; j += 3) part.pos[j] += 0.022;
+        for (let j = 1; j < part.pos.length; j += 3) part.pos[j] += 0.008;
     });
   }
   return b.finish();
@@ -1542,25 +1548,28 @@ function torso(root, H, hero) {
   }
   const body = b.finish(),
     head = face(body, H, hero);
-  // Distinct back silhouettes per hero (無心 minimalist: no scarf; 不動: monk back sash; 白鶴: ivory crane cape)
+  // Dramatic windswept cloaks & haori mantles for ALL 6 warriors (cinema silhouette!)
   const tails = [];
-  if (hero !== 5) {
+  {
     const capeBase =
       hero === 3
         ? 0xe8e2d5
         : hero === 4
-          ? 0xb56b1c
+          ? 0x203025
           : hero === 2
-            ? 0x1e1930
-            : H
-              ? ox
-              : navy;
+            ? 0x161322
+            : hero === 5
+              ? 0x1b1d26
+              : H
+                ? 0x6b1117
+                : 0x1a263e;
+    const isCloak = hero !== 4;
     const ribbon = new Carve(body, 0, H ? 0.515 : 0.535, -0.115);
     ribbon.grid(10, 26, capeBase, (u, v, i) => [
       u - 0.5,
       0,
       -v,
-      (H ? 0.78 : 0.88) + 0.18 * sin(u * 7),
+      (isCloak ? 0.8 : 0.88) + 0.16 * sin(u * 7),
       i === 1 || i === 9
         ? trimBright
         : i === 0 || i === 10
@@ -1570,16 +1579,16 @@ function torso(root, H, hero) {
     const obj = ribbon.finish(),
       geo = obj.children[0].geometry;
     obj.children[0].frustumCulled = false;
-    tails.push({ obj, geo, cloak: H && hero !== 4 });
+    tails.push({ obj, geo, cloak: isCloak });
   }
-  // Per-hero anatomical torso build (sculpted distinct body types across all 6 warriors)
+  // Per-hero 8-head athletic V-taper torso build (lean, tall, commanding — zero stubby toy silhouette!)
   const torsoBuild = [
-    [1.06, 1.0, 1.07], // 0 赤鬼: broad powerful warlord
-    [0.89, 1.03, 0.91], // 1 雪月: razor-lean agile swordsman
-    [0.84, 1.0, 0.86], // 2 影鴉: compact wiry shinobi
-    [0.88, 1.04, 0.89], // 3 白鶴: tall slender aristocratic spearman
-    [1.1, 0.99, 1.11], // 4 不動: barrel-chested immovable temple monk
-    [0.89, 1.04, 0.91], // 5 無心: tall disciplined lean swordmaster
+    [1.06, 1.04, 1.02], // 0 赤鬼: towering broad-shouldered warlord
+    [0.92, 1.06, 0.88], // 1 雪月: razor-lean agile wandering ronin
+    [0.88, 1.03, 0.84], // 2 影鴉: predatory sinewy shinobi
+    [0.9, 1.07, 0.86], // 3 白鶴: tall aristocratic silver lancer
+    [1.09, 1.02, 1.05], // 4 不動: massive broad-chested temple guardian
+    [0.92, 1.06, 0.88], // 5 無心: tall poised swordmaster
   ][hero] || [1, 1, 1];
   for (let part of body.children)
     if (part.isMesh) part.scale.set(...torsoBuild);
@@ -1822,12 +1831,12 @@ function limb(root, H, f, hero = H ? 0 : 1) {
             [0.086, 0],
           ]
         : [
-            // Broader draped samurai Kosode kimono sleeve cinched at the forearm kote
-            [-0.366, 0.062, 0.068],
-            [-0.295, 0.096, 0.106],
-            [-0.145, 0.104, 0.112],
-            [-0.025, 0.094, 0.098],
-            [0.066, 0.07, 0.074],
+            // Sharp tapered samurai Kosode sleeve cinched cleanly into forearm kote (zero puffy balloon arms!)
+            [-0.366, 0.052, 0.056],
+            [-0.295, 0.072, 0.078],
+            [-0.145, 0.08, 0.084],
+            [-0.025, 0.076, 0.08],
+            [0.066, 0.062, 0.066],
             [0.086, 0],
           ],
     36,
@@ -1838,9 +1847,9 @@ function limb(root, H, f, hero = H ? 0 : 1) {
     b.shell(
       clothAccent,
       [
-        [-0.371, 0.076, 0.084],
-        [-0.318, 0.099, 0.108],
-        [-0.265, 0.108, 0.116],
+        [-0.371, 0.058, 0.063],
+        [-0.318, 0.074, 0.08],
+        [-0.275, 0.081, 0.086],
       ],
       36,
       0,
@@ -1853,12 +1862,12 @@ function limb(root, H, f, hero = H ? 0 : 1) {
           Array.from({ length: 61 }, (_, j) => {
             let t = (j * PI) / 30;
             return [
-              0.109 * sin(t),
-              -0.275 - 0.012 * i + 0.008 * cos(t * 9),
-              0.117 * cos(t),
+              0.082 * sin(t),
+              -0.285 - 0.011 * i + 0.006 * cos(t * 9),
+              0.087 * cos(t),
             ];
           }),
-          0.0025,
+          0.0022,
           5,
         );
   }
@@ -1867,9 +1876,9 @@ function limb(root, H, f, hero = H ? 0 : 1) {
     -0.019 * f,
     0,
     0,
-    H ? 0.111 : 0.093,
-    0.088,
-    H ? 0.105 : 0.09,
+    H ? 0.108 : 0.082,
+    0.08,
+    H ? 0.102 : 0.078,
     0,
     20,
   );
@@ -2130,12 +2139,14 @@ function forge(root, H, hero, off = false) {
         [0.012, 0.022, 0],
       );
   }
+  const bladeCarve = new Carve(b.joint);
+  bladeCarve.joint.name = "BladeMesh";
   const curve = (v) => -bendDepth * v * v;
   for (let f of [-1, 1])
     for (let j = 0; j < 4; j++) {
       let widths = [-1, -0.8, 0.39, 0.52, 1],
         depth = [0.004, 0.01, 0.006, 0.005, 0];
-      b.grid(
+      bladeCarve.grid(
         1,
         64,
         [0xe1e8e7, 0x58667a, 0xb4c8d0, 0xffffff][j],
@@ -2163,6 +2174,7 @@ function forge(root, H, hero, off = false) {
         f === 1,
       );
     }
+  bladeCarve.finish();
   return sockets(b.finish(), hero);
 }
 function sockets(sword, hero) {
@@ -2277,6 +2289,7 @@ export function warrior(
         })
       : null;
   const eyeRig = head.getObjectByName("Eyes");
+  const bladeMesh = sword.getObjectByName("BladeMesh");
   let stride = 0;
   function pose(t, s = {}, menu = false, dt = 0) {
     const speed = s.speed || 0;
@@ -2299,14 +2312,25 @@ export function warrior(
       grip,
       q,
     } = poseData;
-    // Per-hero heroic proportions (size, head, shoulder, legs) stacking cleanly with tuning sliders
+    // True Battojutsu sheathing: hide 無心's bare steel blade inside the lacquered scabbard until draw/parry/chiburi!
+    if (bladeMesh && hero === 5) {
+      const stowed =
+        up < 0.035 &&
+        !block &&
+        !hurt &&
+        !dodge &&
+        s.action !== "tsuba" &&
+        (!s.victory || s.victory > 0.72);
+      bladeMesh.visible = !stowed;
+    }
+    // Heroic 8-head cinema proportions (smaller sleek head, broader shoulders, calibrated leg reach)
     const heroScale = [
-      [1.02, 0.98, 1.05, 1.0], // 0 赤鬼: towering juggernaut
-      [1.0, 0.98, 0.99, 1.01], // 1 雪月: sleek 8-head katana master
-      [0.985, 0.94, 0.91, 1.01], // 2 影鴉: compact agile assassin
-      [1.03, 0.94, 0.9, 1.03], // 3 白鶴: tall slender crane lancer
-      [1.02, 0.99, 1.04, 0.98], // 4 不動: heavy rooted monk
-      [1.01, 0.95, 0.96, 1.02], // 5 無心: tall poised iai master
+      [1.02, 0.88, 1.06, 1.01], // 0 赤鬼: towering Sengoku demon warlord
+      [1.0, 0.87, 1.0, 1.02], // 1 雪月: tall razor-lean wandering ronin
+      [0.985, 0.86, 0.94, 1.02], // 2 影鴉: agile predatory assassin
+      [1.03, 0.86, 0.94, 1.04], // 3 白鶴: tall aristocratic silver lancer
+      [1.02, 0.89, 1.07, 1.0], // 4 不動: massive grounded temple guardian
+      [1.01, 0.87, 0.98, 1.03], // 5 無心: tall lethal iai master
     ][hero] || [1, 1, 1, 1];
     const width = settings["shoulder" + id] * heroScale[2],
       leg = settings["legs" + id] * heroScale[3],
@@ -2417,11 +2441,11 @@ export function warrior(
       const left = s.style === "follow" || s.style === "retreat";
       const twin = ["finisher", "special", "sweep", "thrust"].includes(s.style);
       const slash = left ? up : twin ? 0.82 * up : 0;
-      const guard = V(-0.35, 0.982 + breath + rise, 0.253).lerp(
-        V(-0.14, 1.055 + rise, 0.459),
+      const guard = V(-0.37, 0.86 + breath + rise, 0.16).lerp(
+        V(-0.14, 1.02 + rise, 0.459),
         block,
       );
-      const backup = V(-0.91, -0.26, 0.32).lerp(V(0.58, 0.66, 0.48), block);
+      const backup = V(-0.88, -0.34, 0.16).lerp(V(0.58, 0.66, 0.48), block);
       const offAim = V(0, 1, 0).applyQuaternion(q);
       backup.lerp(offAim, slash);
       backup.z += 2 * slash * (1 - slash);

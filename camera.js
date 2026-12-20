@@ -113,12 +113,12 @@ export function director(camera) {
     const lateral = gap * Math.abs(Math.cos(relative)),
       depth = gap * Math.abs(Math.sin(relative));
     const tilt =
-      0.108 -
+      0.068 -
       (reduced || settings.steady
         ? 0
-        : 0.026 * tension + 0.042 * introEase + (killOrbit > 0 ? 0.032 : 0)) +
-      0.04 * Math.abs(shoulder) +
-      0.038 * turn;
+        : 0.024 * tension + 0.038 * introEase + (killOrbit > 0 ? 0.028 : 0)) +
+      0.036 * Math.abs(shoulder) +
+      0.034 * turn;
     const fov = ar < 1 ? 41 : 35;
     const tan = Math.tan((fov * Math.PI) / 360);
     const fit =

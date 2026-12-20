@@ -90,7 +90,7 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
     walk * 0.042 * sin(stride) +
     sway;
   const lean =
-    profile.lean +
+    profile.lean * (1 - up * 0.72) +
     iaiCharge * 0.06 +
     near * 0.055 +
     (fwdVel > 0 ? fwdVel * 0.115 : fwdVel * 0.06) +
