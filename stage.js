@@ -382,13 +382,16 @@ export function trail(scene, actor) {
       const i = row * cols + column;
       if (row < rows - 1 && column < cols - 1)
         indices.push(i, i + 1, i + cols, i + cols, i + 1, i + cols + 1);
-      const fade = (1 - row / rows) ** 1.48;
+      const fade = (1 - row / rows) ** 1.65;
+      // Subtle calligraphy feibai (飛白) dry-brush break along the trailing ink body while keeping razor steel leading edge
+      const feibai =
+        column === 1 ? 0.72 + 0.28 * Math.sin(row * 1.15) : 1;
       const rgb = gradient[column];
       colors.push(
         rgb.r,
         rgb.g,
         rgb.b,
-        fade * [0, heavy ? 0.44 : 0.29, 1, 0.04][column],
+        fade * [0, (heavy ? 0.46 : 0.32) * feibai, 1, 0.02][column],
       );
     }
   }
@@ -409,25 +412,26 @@ export function trail(scene, actor) {
   mesh.visible = false;
   const tipLine = new T.CatmullRomCurve3(tips),
     baseLine = new T.CatmullRomCurve3(bases),
-    q = new T.Vector3();
+    q = new T.Vector3(),
+    prevTip = new T.Vector3();
+  let speedSmoothed = 0;
   return (f) => {
     const arc = f?.action === "attack" ? attackWindow(f) : null;
     if (
       !f ||
       f.action !== "attack" ||
-      f.age < arc.start - 0.018 ||
+      f.age < arc.start - 0.015 ||
       f.age > arc.end + 0.105
     ) {
       mesh.visible = false;
+      speedSmoothed = 0;
       return;
     }
     const special = f.style === "special" || f.style === "finisher" || f.draw;
-    const peak = f.age >= arc.start && f.age <= arc.end ? 1.24 : 1;
+    const peak = f.age >= arc.start && f.age <= arc.end ? 1.32 : 0.92;
     const duration = arc.duration * 0.5 + 0.115;
-    m.opacity =
-      Math.min(1, settings.trail * (special ? 1.7 : 1.32) * peak) *
-      Math.min(1, (f.wind + duration - f.age) * 12);
-    if (mesh.visible && f.age - lastSample < (heavy ? 0.013 : 0.009)) return;
+    if (mesh.visible && f.age - lastSample < (heavy ? 0.011 : 0.008)) return;
+    const sampleDt = Math.max(0.008, f.age - lastSample);
     lastSample = f.age;
     for (let i = N - 1; i > 0; i--) {
       tips[i].copy(tips[i - 1]);
@@ -435,11 +439,23 @@ export function trail(scene, actor) {
     }
     actor.base.getWorldPosition(bases[0]);
     actor.tip.getWorldPosition(tips[0]);
-    if (!mesh.visible)
+    if (!mesh.visible) {
       for (let i = 1; i < N; i++) {
         bases[i].copy(bases[0]);
         tips[i].copy(tips[0]);
       }
+      prevTip.copy(tips[0]);
+      speedSmoothed = 8;
+    } else {
+      const instSpeed = tips[0].distanceTo(prevTip) / sampleDt;
+      speedSmoothed = speedSmoothed * 0.45 + Math.min(26, instSpeed) * 0.55;
+      prevTip.copy(tips[0]);
+    }
+    // Velocity-reactive razor cold-steel visibility: dim on slow wind/recovery, blazing sharp at peak cut!
+    const velGain = Math.min(1.25, Math.max(0.28, speedSmoothed / 10));
+    m.opacity =
+      Math.min(1, settings.trail * (special ? 1.75 : 1.36) * peak * velGain) *
+      Math.min(1, (f.wind + duration - f.age) * 12);
     for (let row = 0; row < rows; row++) {
       const t = row / (rows - 1);
       tipLine.getPoint(t, end);
@@ -448,11 +464,11 @@ export function trail(scene, actor) {
         const fraction = (
           heavy
             ? special
-              ? [0.16, 0.62, 0.96, 1.08]
-              : [0.24, 0.7, 0.97, 1.03]
+              ? [0.18, 0.68, 0.97, 1.07]
+              : [0.28, 0.74, 0.98, 1.03]
             : special
-              ? [0.3, 0.74, 0.98, 1.07]
-              : [0.42, 0.82, 0.99, 1.02]
+              ? [0.34, 0.78, 0.985, 1.06]
+              : [0.46, 0.85, 0.992, 1.02]
         )[i];
         q.lerpVectors(beg, end, fraction + 0.85 * t * (1 - fraction)).toArray(
           p,

@@ -45,13 +45,21 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
     ? Math.max(-1, Math.min(1, ((s.vx || 0) * cy - (s.vz || 0) * sy) / pace))
     : 0;
   const stopPulse =
-    idleMove && s.stopPlant > 0 ? Math.sin(PI * (s.stopPlant / 0.15)) : 0;
-  // Proximity Kamae (間合戒備): sink deeper & lock focus when rival steps inside 2.65m lethal blade range
+    idleMove && s.stopPlant > 0 ? Math.sin(PI * (s.stopPlant / 0.18)) : 0;
+  // 3-tier distance vigilance: far poise -> mid standoff (near) -> close kill-zone pressure (closePressure)
   const near =
     idleMove && Number.isFinite(s.gap)
-      ? smooth(clamp((2.65 - s.gap) / 1.15))
+      ? smooth(clamp((3.1 - s.gap) / 1.35))
       : 0;
-  const { block, recoil, ring } = guardPose(s, H);
+  const closePressure =
+    idleMove && Number.isFinite(s.gap)
+      ? smooth(clamp((1.95 - s.gap) / 0.75))
+      : 0;
+  // 6-school living idle micro-cadence (subtle organic weapon poise so nobody looks frozen like a statue)
+  const live = idleMove ? (1 - up) * (1 - walk * 0.5) : 0;
+  const microA = sin(t * (hero === 2 ? 2.4 : hero === 3 ? 1.8 : 1.15) + hero * 1.1) * live;
+  const microB = cos(t * (hero === 1 ? 1.6 : 0.92) + hero * 0.7) * live;
+  const { block, deflect = 0, recoil, ring } = guardPose(s, H);
   const step = evade(s),
     dodge = step.plant;
   const hurt = action === "hurt" ? sin(PI * Math.sqrt(a)) : 0;
@@ -80,8 +88,13 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
   const key = keyPose(hero, style);
   const linePose = actionLine(timeline, key, hero, menu);
   const profile = profiles[hero];
-  const pelvisYaw = linePose.pelvisYaw + step.x * dodge * 0.21;
-  const twist = linePose.twist + hurt * (s.recoilX || 0) * 0.34;
+  const pelvisYaw =
+    linePose.pelvisYaw + step.x * dodge * 0.24 + (step.passingTwist || 0);
+  const twist =
+    linePose.twist +
+    hurt * (s.recoilX || 0) * 0.38 +
+    deflect * 0.28 +
+    (step.passingTwist || 0) * 0.45;
   const stanceYaw =
     block * 0.42 -
     iaiCharge * 0.06 -
@@ -91,75 +104,86 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
     sway;
   const lean =
     profile.lean * (1 - up * 0.72) +
-    iaiCharge * 0.06 +
-    near * 0.055 +
-    (fwdVel > 0 ? fwdVel * 0.115 : fwdVel * 0.06) +
-    stopPulse * 0.032 +
-    fatigue * 0.045 +
-    breath * 0.58 +
+    iaiCharge * 0.075 +
+    near * 0.05 +
+    closePressure * 0.038 +
+    (fwdVel > 0 ? fwdVel * 0.135 : fwdVel * 0.055) +
+    stopPulse * 0.044 +
+    fatigue * 0.055 +
+    breath * 0.62 +
     linePose.lean +
     step.lean +
-    block * 0.065 +
+    block * 0.082 +
     tsuba * 0.19 -
-    recoil * 0.155 +
-    ring * 0.036 -
-    hurt * 0.39 * (s.recoilZ ?? 1) -
-    headHit * 0.16 -
-    guardBroken * 0.19 +
-    legHit * 0.12 +
-    deadKneel * 0.22 +
+    recoil * 0.21 +
+    ring * 0.042 -
+    hurt * 0.42 * (s.recoilZ ?? 1) -
+    headHit * 0.2 -
+    guardBroken * 0.26 +
+    legHit * 0.15 +
+    deadKneel * 0.24 +
     dead * 0.78;
   const hip =
     profile.hip -
-    iaiCharge * 0.069 -
+    iaiCharge * 0.078 -
     near * 0.042 -
-    Math.abs(fwdVel) * 0.032 -
-    Math.abs(sideVel) * 0.024 -
-    stopPulse * 0.026 +
-    breath * 0.72 -
+    closePressure * 0.028 -
+    Math.abs(fwdVel) * 0.038 -
+    Math.abs(sideVel) * 0.028 -
+    stopPulse * 0.036 +
+    breath * 0.78 -
     linePose.sink -
     step.drop -
-    block * (H ? 0.11 : 0.092) -
+    block * (H ? 0.118 : 0.098) -
     tsuba * 0.145 -
-    recoil * 0.072 -
-    hurt * 0.13 -
-    guardBroken * 0.145 -
-    legHit * 0.12 -
-    walk * (H ? 0.011 : 0.008) * cos(stride * 2) -
-    deadKneel * 0.24 -
+    recoil * 0.095 -
+    hurt * 0.14 -
+    guardBroken * 0.16 -
+    legHit * 0.15 -
+    walk * (H ? 0.015 : 0.009) * cos(stride * 2) -
+    deadKneel * 0.26 -
     dead * 0.32 -
-    0.022 * fatigue;
+    0.025 * fatigue;
   const tilt =
     linePose.tilt +
     step.tilt -
-    sideVel * 0.095 -
-    hurt * 0.2 +
-    0.052 * stagger +
-    ring * 0.024 +
+    sideVel * 0.125 -
+    hurt * 0.22 +
+    0.058 * stagger +
+    ring * 0.03 +
     dead * 0.28;
   const shift =
     sway -
     0.009 +
-    fwdVel * 0.045 +
+    fwdVel * 0.055 +
+    stopPulse * 0.026 +
     linePose.shift +
-    step.z * step.burst * 0.092 -
-    hurt * 0.09 -
-    recoil * 0.078;
+    step.z * step.burst * 0.105 -
+    hurt * 0.1 -
+    recoil * 0.105;
   const lateral =
     linePose.lateral +
-    sideVel * 0.035 +
-    step.x * step.burst * 0.105 +
-    stagger * 0.026 +
+    sideVel * 0.045 +
+    step.x * step.burst * 0.118 +
+    stagger * 0.03 +
     sway * 0.56;
   const shoulderDrive = linePose.shoulderDrive;
   const ready = stance(hero, breath, sway, iaiCharge, menu);
   let { grip, blade, roll } = ready;
   if (idleMove) {
-    // Weapon tracks center-line readiness during Suriashi movement & close standoff
-    grip.z += fwdVel * 0.032 + near * 0.026;
-    grip.y -= near * 0.034 + stopPulse * 0.016;
-    grip.x += sideVel * 0.024;
-    blade.y -= near * 0.045;
+    // Living martial-arts weapon poise: responds to Suriashi walk inertia, stop-plant, proximity, and hero style
+    grip.z += fwdVel * 0.042 + near * 0.028 + closePressure * 0.018;
+    grip.y -=
+      near * 0.032 +
+      closePressure * 0.018 +
+      stopPulse * 0.026 +
+      Math.max(0, fwdVel) * 0.018;
+    grip.x += sideVel * 0.032 + microA * (hero === 2 ? 0.018 : 0.008);
+    blade.y -= near * 0.04 + Math.max(0, fwdVel) * 0.035 + stopPulse * 0.04;
+    blade.x += sideVel * 0.045 + microB * (hero === 3 ? 0.032 : 0.016);
+    if (hero === 0) blade.y += microA * 0.024;
+    if (hero === 1) roll += microB * 0.055;
+    if (hero === 5) grip.x += iaiCharge * 0.02;
   }
   if (action === "attack") {
     const bind = s.bound ? up * smooth((age - s.bound) / 0.1) : 0;
@@ -210,7 +234,7 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
       V(0.37, 0.895, 0.45), // 2 影鴉: coiled low shinobi shadow burst
       V(-0.22, 1.08, 0.28), // 3 白鶴: tall poised crane step-back
       V(-0.19, 1.04, 0.43), // 4 不動: heavy low rock-stance slide
-      V(-0.27, 0.91, 0.425), // 5 無心: composed minimal iai sidestep
+      V(0.24, 0.85, 0.39), // 5 無心: composed minimal sheathed iai sidestep
     ][hero] || V(0.2, 0.85, 0.3);
 
   const dodgeBlade =
@@ -220,7 +244,7 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
       V(0.86, -0.32, 0.34),
       V(-0.36, 0.52, 0.78),
       V(0.82, 0.22, 0.32),
-      V(-0.92, 0.04, 0.39),
+      V(0.14, -0.26, -0.95),
     ][hero] || V(0.4, 0.3, -0.8);
 
   grip
@@ -236,17 +260,23 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
     .lerp(V(0.92, 0.18, -0.35), guardBroken * 0.75)
     .lerp(V(0.951, -0.09, 0.17), dead);
 
-  grip.z -= recoil * 0.06 + ring * 0.012;
-  grip.y -= recoil * 0.032;
-  blade.z -= recoil * 0.14 + ring * 0.056;
-  grip.x += step.x * step.burst * 0.23;
-  grip.z += step.z * step.burst * 0.2;
-  grip.y -= step.drop * 0.58;
+  grip.z -= recoil * 0.085 + ring * 0.015 - deflect * 0.09;
+  grip.y -= recoil * 0.046 - deflect * 0.08;
+  grip.x += deflect * 0.12;
+  blade.z -= recoil * 0.19 + ring * 0.068 - deflect * 0.16;
+  blade.y += deflect * 0.26;
+  blade.x += deflect * 0.22;
+  grip.x += step.x * step.burst * 0.26;
+  grip.z +=
+    step.z * step.burst * 0.22 - (step.fwdDash || 0) * step.burst * 0.06;
+  grip.y -= step.drop * 0.62 - (step.backHop || 0) * step.burst * 0.08;
+  // Distinct back-hop guard screen vs forward-dash tucked blade
+  if (step.backHop > 0.3) blade.lerp(V(0.32, 0.74, 0.58), step.burst * 0.55);
   // Fold the arms under a high impact and let low hits drop the point.
-  grip.x += armHit * 0.19 * (s.recoilX >= 0 ? 1 : -1);
-  grip.y += armHit * 0.18 - legHit * 0.19;
-  blade.x += armHit * 0.49;
-  blade.y += headHit * 0.42 - legHit * 0.19;
+  grip.x += armHit * 0.22 * (s.recoilX >= 0 ? 1 : -1);
+  grip.y += armHit * 0.2 - legHit * 0.22;
+  blade.x += armHit * 0.55;
+  blade.y += headHit * 0.48 - legHit * 0.22;
   if (tsuba) {
     // Tsubazeriai (鍔迫合): locked blade guards straining shoulder-to-shoulder
     const strain = sin(t * 74) * 0.009 * tsuba;

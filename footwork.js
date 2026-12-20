@@ -7,9 +7,14 @@ export function plant(f, dt, scale) {
     cy = Math.cos(f.yaw);
   const moving = Math.hypot(f.vx || 0, f.vz || 0);
   // Crisp deceleration heel-plant pulse when halting locomotion (no ice-skating stops)
-  if (f.wasMoving > 0.35 && moving <= 0.15 && f.action === "idle")
-    f.stopPlant = 0.15;
+  f.justStopped = false;
+  if (f.wasMoving > 0.45 && moving <= 0.24 && f.action === "idle") {
+    f.stopPlant = 0.18;
+    f.justStopped = true;
+    f.stopCount = (f.stopCount || 0) + 1;
+  }
   f.stopPlant = Math.max(0, (f.stopPlant || 0) - dt);
+  f.guardSlide = Math.max(0, (f.guardSlide || 0) - dt);
   f.wasMoving = moving;
   const stance = profiles[f.hero ?? f.id],
     dodge = evade(f);
@@ -86,12 +91,12 @@ export function plant(f, dt, scale) {
       u = t * t * (3 - 2 * t);
     foot.x = a.x + (b.x - a.x) * u;
     foot.z = a.z + (b.z - a.z) * u;
-    // Samurai Suriashi (摺足): low gliding footsteps during idle movement, crisp lift on lunges/cuts
+    // Authentic Samurai Suriashi (摺足): ultra-low gliding footwork while walking, decisive lift on lunges/cuts
     const stepPeak = braced
-      ? 0.022
+      ? 0.018
       : attack
-        ? Math.min(0.105, 0.052 + moving * 0.012)
-        : Math.min(0.062, 0.032 + moving * 0.01);
+        ? Math.min(0.112, 0.056 + moving * 0.014)
+        : Math.min(0.044, 0.02 + moving * 0.0085);
     foot.y = t === 1 ? 0 : Math.sin(Math.PI * t) * stepPeak;
     foot.yaw =
       a.yaw + Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw)) * u;

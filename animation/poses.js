@@ -122,13 +122,13 @@ const cuts = {
     [-62, -3, 55],
   ],
   bash: [
-    [-0.24, 1, 0.245],
-    [0.02, 1.05, 0.82],
-    [0.15, 1.02, 0.72],
-    [-0.87, 0.27, 0.32],
-    [0.78, 0.085, 0.64],
-    1.43,
-    [-45, 0, 23],
+    [-0.25, 1.0, 0.27],
+    [0.04, 1.04, 0.88],
+    [0.19, 1.02, 0.78],
+    [-0.89, 0.25, 0.3],
+    [0.82, 0.06, 0.58],
+    1.48,
+    [-48, 2, 28],
   ],
   thrust: [
     [-0.32, 1.126, 0.245],
@@ -258,19 +258,19 @@ export function actionLine(p, key, hero, menu) {
     lean:
       up *
       rad *
-      at(ribs, key.rise ? 8.5 : -9, 22.5 * h, key.rise ? -3.5 : 12 * h),
-    tilt: side * up * rad * at(ribs, 12, -6, -15),
-    lateral: side * up * at(hips, -0.064, 0.038, 0.084),
-    shift: up * at(hips, -0.142, key.axial ? 0.225 : 0.178, 0.108),
+      at(ribs, key.rise ? 9.5 : -10.5, 24.5 * h, key.rise ? -4 : 13.5 * h),
+    tilt: side * up * rad * at(ribs, 13.5, -7, -16.5),
+    lateral: side * up * at(hips, -0.072, 0.044, 0.092),
+    shift: up * at(hips, -0.155, key.axial ? 0.245 : 0.192, 0.118),
     sink:
       up *
         at(
           hips,
-          key.rise ? 0.205 : 0.135,
-          0.175,
-          key.rise ? 0.042 : 0.13,
+          key.rise ? 0.215 : 0.142,
+          0.185,
+          key.rise ? 0.048 : 0.14,
         ) +
-      poised * 0.032,
-    shoulderDrive: side * up * at(ribs, -0.138, 0.112, 0.082),
+      poised * 0.042,
+    shoulderDrive: side * up * at(ribs, -0.152, 0.125, 0.092),
   };
 }

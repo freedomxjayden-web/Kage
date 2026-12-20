@@ -405,6 +405,20 @@ export function effects(scene, actors, camera, rim) {
   }
 
   function notify(kind, f, b) {
+    if (kind === "dodgeStart") {
+      // Explosive surface dust/snow/water kick-off burst on dodge launch!
+      const pos = new V(f.x, 0.06, f.z);
+      burst("dust", pos, f.id ? 9 : 13, "steel", f.id ? 1.35 : 1.5);
+      burst("leaf", pos, 6, "steel", 1.25);
+      if (f.id) ghost[f.renderIndex].show(0.24);
+      return;
+    }
+    if (kind === "guardUp") {
+      // Crisp metallic lock glint on blade hilt when snapping into guard
+      const hPos = point(actors[f.renderIndex].grips[1]);
+      triggerFlash(hPos, 0xeef6ff, 6, 0.08);
+      return;
+    }
     if (kind === "chiburi") {
       // Authentic samurai Chiburi (血振): flick a crisp spray of crimson blood droplets off the sword tip!
       const tipPos = point(actors[f.renderIndex].tip);
@@ -548,8 +562,29 @@ export function effects(scene, actors, camera, rim) {
       parry || special || guardBreak ? 1.32 : kind === "hit" ? 1.08 : 0.96,
     );
     if (kind === "hit") {
-      // Extra fine dark blood-ink mist + directional burst on lethal steel cuts
-      burst("spark", pos, special || finisher ? 26 : 12, "blood", 0.72);
+      // Dual-track visual feedback: armored hits throw sparks + crimson mist; Ronin cuts spray rich blood-ink!
+      const targetArmored = b && !b.id;
+      const critical =
+        special ||
+        finisher ||
+        b?.hitPart === "頭部" ||
+        f.contactZone === "刃心" ||
+        f.contactZone === "背擊";
+      if (targetArmored) {
+        burst("spark", pos, critical ? 22 : 12, "gold", 1.15);
+      }
+      burst(
+        "spark",
+        pos,
+        critical ? 30 : targetArmored ? 10 : 18,
+        "blood",
+        critical ? 0.92 : 0.76,
+      );
+      if (critical) ink = Math.max(ink, 0.16);
+    }
+    if (guard) {
+      // Defender heel-plow dust burst when absorbing a heavy blow
+      burst("dust", new V(f.x, 0.05, f.z), !b?.id ? 14 : 7, "gold", 1.35);
     }
 
     if (
@@ -650,22 +685,33 @@ export function effects(scene, actors, camera, rim) {
                   ? 0.36
                   : 1.08;
     const attacker = guard || parry ? b : f;
-    const vertical =
-      attacker.hero === 0 &&
-      !["sweep", "retreat", "thrust"].includes(attacker.style);
-    axisX = vertical ? 0.39 : attacker.style === "thrust" ? 0.36 : 1;
-    axisY = vertical ? 1 : attacker.style === "thrust" ? 0.25 : 0.42;
+    // Directional camera punch aligned to actual blade strike vector!
+    const style = attacker?.style || "";
+    const isSlam =
+      (attacker?.hero === 0 && !["sweep", "retreat", "thrust"].includes(style)) ||
+      style === "finisher" && attacker?.hero === 4;
+    const isThrust = style === "thrust" || style === "bash";
+    const isRise = style === "dashCut" || style === "retreat";
+    axisX = isSlam ? 0.28 : isThrust ? 0.24 : isRise ? 0.72 : 1.12;
+    axisY = isSlam ? 1.15 : isThrust ? 0.22 : isRise ? -0.82 : 0.34;
+    const critBoost =
+      kind === "hit" &&
+      (b?.hitPart === "頭部" ||
+        f.contactZone === "刃心" ||
+        f.contactZone === "背擊")
+        ? 1.25
+        : 1;
     [punchDegrees, decay] = guard
-      ? [-0.65, 0.13]
+      ? [-0.78, 0.14]
       : parry || clash
-        ? [2.4, 0.24]
+        ? [2.75, 0.25]
         : dodge
-          ? [0.95, 0.16]
+          ? [1.05, 0.17]
           : finisher || special || guardBreak
-            ? [3.6, 0.32]
+            ? [3.85, 0.33]
             : attacker.id
-              ? [0.9, 0.14]
-              : [2.2, 0.21];
+              ? [1.05 * critBoost, 0.15]
+              : [2.45 * critBoost, 0.22];
     elapsed = 0;
     sign = f.slot ? -1 : 1;
   }
@@ -853,13 +899,35 @@ export function effects(scene, actors, camera, rim) {
   }
 
   function ground(f, dt) {
-    if (!dt || !f.landed || last[f.renderIndex] === f.landed) return;
+    if (!dt) return;
+    if (f.justStopped) {
+      // Heel-plant brake dust puff when halting locomotion
+      burst(
+        "dust",
+        point(actors[f.renderIndex].arms[1].foot),
+        f.id ? 6 : 9,
+        "steel",
+        1.2,
+      );
+    }
+    if (f.guardSlide > 0 && Math.random() < dt * 28) {
+      // Twin heel-plow dust smoke while sliding backwards under a heavy guarded blow
+      burst(
+        "dust",
+        point(actors[f.renderIndex].arms[Math.random() < 0.5 ? 0 : 1].foot),
+        3,
+        "gold",
+        0.95,
+      );
+    }
+    if (!f.landed || last[f.renderIndex] === f.landed) return;
     last[f.renderIndex] = f.landed;
-    burst(
-      "dust",
-      point(actors[f.renderIndex].arms[f.lastFoot].foot),
-      f.id ? 5 : 8,
-    );
+    const footPos = point(actors[f.renderIndex].arms[f.lastFoot].foot);
+    burst("dust", footPos, f.id ? 4 : 8, "steel", f.action === "attack" ? 1.25 : 0.92);
+    if (weather === 1 || weather === 2 || weather === 4) {
+      // Rain puddle droplets / snow spray / scattered autumn leaves kicked up by footsteps!
+      burst("leaf", footPos, f.id ? 2 : 4, "cyan", 0.72);
+    }
   }
   function season(id) {
     weather = id;

@@ -19,12 +19,12 @@ import { settings } from "./tuning.js";
 // Fixed-step duel simulation. Positive z points towards the viewer.
 // damage, reach, pace, guard, step, invulnerability, parry
 export const weapons = [
-  [19, 2.02, 1.456, 0.96, 1.25, 0.304, 0.145],
-  [13, 1.74, 2.12, 0.56, 1.52, 0.269, 0.125],
-  [10, 1.44, 2.352, 0.46, 1.56, 0.256, 0.112],
-  [15, 2.35, 1.632, 0.68, 1.27, 0.283, 0.127],
-  [17, 2.19, 1.56, 0.87, 1.28, 0.285, 0.137],
-  [14, 1.83, 1.944, 0.62, 1.36, 0.268, 0.13],
+  [19, 2.02, 1.62, 0.96, 1.28, 0.304, 0.145],
+  [13, 1.74, 2.26, 0.56, 1.56, 0.269, 0.125],
+  [10, 1.44, 2.52, 0.46, 1.62, 0.256, 0.112],
+  [15, 2.35, 1.84, 0.68, 1.32, 0.283, 0.127],
+  [17, 2.19, 1.7, 0.87, 1.32, 0.285, 0.137],
+  [14, 1.83, 2.08, 0.62, 1.42, 0.268, 0.13],
 ].map(([damage, reach, pace, guard, step, inv, perfect], i) => ({
   ...roster[i],
   ...profiles[i],
@@ -105,6 +105,10 @@ function enter(f, action, total = 0) {
   f.age = 0;
   f.total = total;
   f.speed = 0;
+  if (action !== "idle") {
+    f.moveFwd = 0;
+    f.moveSide = 0;
+  }
   f.resolved = false;
   f.cued = false;
   f.burst = false;
@@ -300,6 +304,7 @@ function decide(f, button, x, z, emit) {
   } else if (button === "block" && f.cool <= 0) {
     enter(f, "block", w.guard + 0.26);
     if (blendSnap) f.contact = blendSnap;
+    if (emit) emit("guardUp", f);
   } else if (button === "dodge") {
     let d = Math.hypot(x, z);
     f.dx = d > 0.2 ? x / d : -1;
@@ -309,6 +314,7 @@ function decide(f, button, x, z, emit) {
     f.originRig = sample(f, f.time || 0);
     enter(f, "dodge", w.evade);
     if (blendSnap) f.contact = blendSnap;
+    if (emit) emit("dodgeStart", f);
   } else return false;
   return true;
 }
@@ -683,10 +689,33 @@ export class Duel {
       side = 0,
       basis = yawGoal;
     if (f.action === "idle" || (f.action === "block" && f.age < f.w.guard)) {
-      const v =
-        (f.action === "idle" ? f.w.pace : 0.32) / Math.max(1, Math.hypot(x, z));
-      forward = x * v;
-      side = z * v;
+      const mag = Math.max(1, Math.hypot(x, z));
+      // Directional samurai footwork speeds: forward pressure fastest, backpedal grounded
+      const dirMult = x > 0.15 ? 1.08 : x < -0.15 ? 0.88 : 1.0;
+      const baseV = (f.action === "idle" ? f.w.pace * dirMult : 0.34) / mag;
+      const goalFwd = x * baseV;
+      const goalSide = z * baseV;
+      if (f.action === "idle") {
+        // Weighted martial-arts acceleration & heel-plant braking inertia (zero robotic 0->100 instant snap!)
+        const activeIn = Math.hypot(x, z) > 0.08;
+        const rate = activeIn
+          ? f.id
+            ? 19
+            : 13.5
+          : f.id
+            ? 22
+            : 15;
+        const k = 1 - Math.exp(-rate * dt);
+        f.moveFwd = (f.moveFwd || 0) + (goalFwd - (f.moveFwd || 0)) * k;
+        f.moveSide = (f.moveSide || 0) + (goalSide - (f.moveSide || 0)) * k;
+        if (!activeIn && Math.hypot(f.moveFwd, f.moveSide) < 0.03)
+          f.moveFwd = f.moveSide = 0;
+        forward = f.moveFwd;
+        side = f.moveSide;
+      } else {
+        forward = goalFwd;
+        side = goalSide;
+      }
       // Follow the chord of the intended arc to avoid gaining range each lap.
       if (side) {
         const r = Math.max(distance(f, b), 0.94);
@@ -840,8 +869,9 @@ export class Duel {
       } else {
         if (a.style !== "bash") a.bound = a.age;
         b.guardAge = 0;
-        b.guardForce = a.style === "bash" ? 1.25 : a.id ? 0.8 : 1;
-        const distance = a.style === "bash" ? 0.195 : a.id ? 0.085 : 0.15;
+        b.guardForce = a.style === "bash" ? 1.38 : a.id ? 0.88 : 1.16;
+        b.guardSlide = a.style === "bash" || !a.id ? 0.24 : 0.14;
+        const distance = a.style === "bash" ? 0.24 : a.id ? 0.105 : 0.19;
         push(b, a, 1, hit);
         const scale = (distance * 9.6) / (Math.hypot(b.pushX, b.pushZ) || 1);
         b.pushX *= scale;

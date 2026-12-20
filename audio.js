@@ -19,6 +19,8 @@ export function createAudio() {
   let windFilterL = null;
   let windFilterR = null;
   let lastSteps = [0, 0];
+  let lastStops = [0, 0];
+  let currentStage = 0;
   let pulseTimer = 0;
   let pulseBeat = 0;
   let fluteTimer = 2.4;
@@ -455,22 +457,120 @@ export function createAudio() {
     }
   }
 
-  function footstep(heavy, pan = 0) {
+  // 6-Terrain Surface x Armor x Step-Mode 3D Footstep Synthesis
+  // 0: Sunset Timber | 1: Rainy Wet Wood/Puddles | 2: Deep Snow Crunch | 3: Cold Stone | 4: Autumn Leaves | 5: Scorched Timber
+  function footstep(heavy, pan = 0, place = currentStage, mode = "walk", hero = heavy ? 0 : 1) {
     if (!enabled || !ac) return;
-    const j = 0.9 + Math.random() * 0.2;
-    // Hollow wooden deck resonance
-    taiko((heavy ? 64 : 92) * j, heavy ? 0.14 : 0.065, pan);
-    noiseBurst({
-      freqStart: (heavy ? 540 : 880) * j,
-      freqEnd: 210,
-      duration: 0.055,
-      volume: heavy ? 0.11 : 0.075,
-      q: 2.2,
-      pan,
-      wet: 0.25,
-      attack: 0.003,
-    });
-    if (heavy) armorRattle(pan, 0.065);
+    const j = 0.88 + Math.random() * 0.24;
+    const boost = mode === "dodge" ? 1.45 : mode === "stop" ? 1.28 : 1;
+    const quiet = hero === 5 && mode === "walk" ? 0.65 : 1;
+    if (place === 2) {
+      // Deep crusted snow crunch (dual granular compression pulse, zero wood boom!)
+      noiseBurst({
+        freqStart: 2200 * j,
+        freqEnd: 4600 * j,
+        duration: mode === "stop" ? 0.14 : 0.085,
+        volume: (heavy ? 0.14 : 0.095) * boost * quiet,
+        q: 1.5,
+        pan,
+        wet: 0.18,
+        attack: 0.008,
+        useWhite: true,
+      });
+      noiseBurst({
+        freqStart: 1350 * j,
+        freqEnd: 780,
+        duration: 0.065,
+        volume: (heavy ? 0.11 : 0.07) * boost * quiet,
+        q: 2.0,
+        pan,
+        wet: 0.15,
+        delay: 0.022,
+        attack: 0.005,
+      });
+    } else if (place === 1) {
+      // Rain-slicked wet timber + shallow puddle splash
+      taiko((heavy ? 66 : 94) * j, (heavy ? 0.11 : 0.05) * boost * quiet, pan);
+      noiseBurst({
+        freqStart: 3200 * j,
+        freqEnd: 6600,
+        duration: mode === "dodge" || mode === "stop" ? 0.14 : 0.08,
+        volume: (heavy ? 0.13 : 0.095) * boost * quiet,
+        q: 1.3,
+        pan,
+        wet: 0.34,
+        attack: 0.004,
+        useWhite: true,
+      });
+    } else if (place === 3) {
+      // Hard cold moonlit castle stone tap
+      noiseBurst({
+        freqStart: (heavy ? 760 : 1120) * j,
+        freqEnd: 280,
+        duration: 0.042,
+        volume: (heavy ? 0.16 : 0.11) * boost * quiet,
+        q: 2.8,
+        pan,
+        wet: 0.42,
+        attack: 0.002,
+        useWhite: true,
+      });
+      taiko((heavy ? 78 : 110) * j, (heavy ? 0.09 : 0.04) * boost * quiet, pan);
+    } else {
+      // Ancient timber deck (0 sunset, 4 autumn leaves, 5 burning castle)
+      taiko((heavy ? 62 : 90) * j, (heavy ? 0.14 : 0.062) * boost * quiet, pan);
+      noiseBurst({
+        freqStart: (heavy ? 560 : 940) * j,
+        freqEnd: 220,
+        duration: mode === "stop" ? 0.12 : 0.058,
+        volume: (heavy ? 0.11 : 0.072) * boost * quiet,
+        q: 2.1,
+        pan,
+        wet: 0.26,
+        attack: 0.003,
+      });
+      if (place === 4) {
+        // Crisp crushed autumn maple leaves
+        noiseBurst({
+          freqStart: 3800 * j,
+          freqEnd: 7400,
+          duration: 0.065,
+          volume: 0.075 * boost * quiet,
+          q: 2.2,
+          pan,
+          wet: 0.22,
+          delay: 0.01,
+          attack: 0.004,
+          useWhite: true,
+        });
+      }
+    }
+    // Suriashi sole slide / brake scrape
+    if (mode === "stop" || mode === "dodge") {
+      noiseBurst({
+        freqStart: mode === "stop" ? 1900 : 1400,
+        freqEnd: 460,
+        duration: mode === "stop" ? 0.14 : 0.11,
+        volume: (heavy ? 0.15 : 0.12) * boost,
+        q: 1.6,
+        pan,
+        wet: 0.24,
+        attack: 0.004,
+      });
+    } else if (!heavy) {
+      // Subtle hakama cloth whisper & tabi slide
+      noiseBurst({
+        freqStart: 1650 * j,
+        freqEnd: 680,
+        duration: 0.065,
+        volume: 0.042 * quiet,
+        q: 1.8,
+        pan,
+        wet: 0.18,
+        attack: 0.006,
+      });
+    }
+    if (heavy) armorRattle(pan, (mode === "walk" ? 0.068 : 0.12) * quiet);
   }
 
   function tone(start, end, duration, volume, type = "sine") {
@@ -511,6 +611,45 @@ export function createAudio() {
   }
   function playCombat(kind, f, b, pan = 0) {
     const heavy = !f.id;
+    if (kind === "guardUp") {
+      // Crisp blade-lock snap + leather grip brace when raising guard
+      steelClang({
+        base: heavy ? 1120 : 1540,
+        duration: 0.12,
+        volume: 0.18,
+        bright: 1.15,
+        pan,
+        wet: 0.24,
+        heavy: false,
+      });
+      noiseBurst({
+        freqStart: heavy ? 980 : 1750,
+        freqEnd: 420,
+        duration: 0.08,
+        volume: 0.14,
+        q: 2.2,
+        pan,
+        wet: 0.2,
+        attack: 0.003,
+      });
+      if (heavy) armorRattle(pan, 0.075);
+      return;
+    }
+    if (kind === "dodgeStart") {
+      // Explosive push-off footstep + wind-shearing cloth whip
+      footstep(heavy, pan, currentStage, "dodge", f.hero);
+      noiseBurst({
+        freqStart: heavy ? 920 : 2100,
+        freqEnd: heavy ? 280 : 480,
+        duration: heavy ? 0.2 : 0.16,
+        volume: heavy ? 0.22 : 0.24,
+        q: 1.5,
+        pan,
+        wet: 0.28,
+        attack: 0.008,
+      });
+      return;
+    }
     if (kind === "tsuba") {
       // Grinding steel-on-steel scrape during Tsubazeriai blade lock
       noiseBurst({
@@ -617,28 +756,103 @@ export function createAudio() {
       return;
     }
     if (kind === "swing") {
-      // Heavy wind-roar for 赤鬼 odachi vs razor-sharp katana slice for 雪月
-      noiseBurst({
-        freqStart: heavy ? 220 : 780,
-        freqEnd: heavy ? 920 : 3400,
-        duration: heavy ? 0.32 : 0.22,
-        volume: heavy ? 0.42 : 0.32,
-        q: heavy ? 1.2 : 2.1,
-        pan,
-        wet: 0.3,
-        attack: heavy ? 0.074 : 0.052,
-      });
-      if (heavy) {
-        armorRattle(pan, 0.075);
-        if (Math.random() < 0.45) kiai(true, pan, 0.09);
-      } else {
-        // High-velocity steel air whistle
+      // 6 distinct weapon air-displacement signatures
+      const h = f.hero ?? (heavy ? 0 : 1);
+      if (h === 0) {
+        // 赤鬼 Ōdachi: thunderous low air-rend + armor clatter + deep kiai
         noiseBurst({
-          freqStart: 2400,
-          freqEnd: 4600,
+          freqStart: 190,
+          freqEnd: 880,
+          duration: 0.34,
+          volume: 0.45,
+          q: 1.15,
+          pan,
+          wet: 0.34,
+          attack: 0.078,
+        });
+        armorRattle(pan, 0.09);
+        if (Math.random() < 0.5) kiai(true, pan, 0.1);
+      } else if (h === 2) {
+        // 影鴉 Twin Tantō: ultra-snappy staggered dual air zips
+        for (const d of [0, 0.055])
+          noiseBurst({
+            freqStart: 1350,
+            freqEnd: 4600,
+            duration: 0.13,
+            volume: d ? 0.22 : 0.28,
+            q: 2.8,
+            pan,
+            wet: 0.24,
+            delay: d,
+            attack: 0.018,
+            useWhite: true,
+          });
+      } else if (h === 3) {
+        // 白鶴 Yari: piercing high-velocity spear shaft thrust whistle
+        noiseBurst({
+          freqStart: 540,
+          freqEnd: 2900,
+          duration: 0.24,
+          volume: 0.34,
+          q: 3.4,
+          pan,
+          wet: 0.32,
+          attack: 0.045,
+        });
+        armorRattle(pan, 0.055);
+      } else if (h === 4) {
+        // 不動 Naginata: wide swirling heavy polearm gale
+        noiseBurst({
+          freqStart: 240,
+          freqEnd: 1180,
+          duration: 0.36,
+          volume: 0.42,
+          q: 1.45,
+          pan,
+          wet: 0.38,
+          attack: 0.068,
+        });
+        armorRattle(pan, 0.085);
+      } else if (h === 5) {
+        // 無心 Iaido: razor metallic scabbard draw ring + vacuum slice
+        steelClang({
+          base: 2450,
+          duration: 0.22,
+          volume: f.draw ? 0.38 : 0.22,
+          bright: 1.55,
+          pan,
+          wet: 0.38,
+          heavy: false,
+        });
+        noiseBurst({
+          freqStart: 1100,
+          freqEnd: 4800,
+          duration: 0.18,
+          volume: f.draw ? 0.4 : 0.3,
+          q: 2.6,
+          pan,
+          wet: 0.32,
+          attack: 0.015,
+          useWhite: true,
+        });
+      } else {
+        // 雪月 Katana: crisp razor blade slice + high steel edge whistle
+        noiseBurst({
+          freqStart: 840,
+          freqEnd: 3600,
+          duration: 0.21,
+          volume: 0.33,
+          q: 2.2,
+          pan,
+          wet: 0.3,
+          attack: 0.044,
+        });
+        noiseBurst({
+          freqStart: 2600,
+          freqEnd: 5100,
           duration: 0.11,
-          volume: 0.12,
-          q: 5.5,
+          volume: 0.14,
+          q: 5.8,
           pan,
           wet: 0.25,
           attack: 0.01,
@@ -700,17 +914,30 @@ export function createAudio() {
       return;
     }
     if (kind === "parry" || kind === "clash") {
-      if (kind === "parry") duckAmbience(0.46);
+      if (kind === "parry") duckAmbience(0.48);
+      // Sekiro-grade luminous tamahagane long chime on perfect parry!
       steelClang({
-        base: kind === "parry" ? 1140 : 860,
-        duration: kind === "parry" ? 1.25 : 0.85,
-        volume: kind === "parry" ? 0.68 : 0.56,
-        bright: kind === "parry" ? 1.38 : 1.15,
+        base: kind === "parry" ? 1220 : 880,
+        duration: kind === "parry" ? 1.45 : 0.88,
+        volume: kind === "parry" ? 0.74 : 0.58,
+        bright: kind === "parry" ? 1.54 : 1.18,
         pan,
-        wet: 0.62,
+        wet: kind === "parry" ? 0.68 : 0.55,
         heavy: kind === "clash",
       });
-      taiko(kind === "parry" ? 84 : 72, kind === "parry" ? 0.28 : 0.22, pan);
+      if (kind === "parry") {
+        // Sparkling high overtone shimmer
+        steelClang({
+          base: 2680,
+          duration: 0.62,
+          volume: 0.26,
+          bright: 1.65,
+          pan,
+          wet: 0.65,
+          heavy: false,
+        });
+      }
+      taiko(kind === "parry" ? 80 : 70, kind === "parry" ? 0.34 : 0.24, pan);
       return;
     }
     if (kind === "armorHit") {
@@ -744,48 +971,72 @@ export function createAudio() {
     if (kind === "hit") {
       const part = b?.hitPart || "";
       const special = f.style === "special";
+      const targetArmored = b && !b.id;
+      const critical =
+        part === "頭部" ||
+        special ||
+        f.contactZone === "刃心" ||
+        f.contactZone === "背擊";
       if (f.style === "bash") {
         // Heavy blunt hilt/shoulder slam into opponent's chest/guard
-        taiko(56, 0.52, pan);
-        armorRattle(pan, 0.24);
+        taiko(54, 0.56, pan);
+        armorRattle(pan, 0.26);
         noiseBurst({
           freqStart: 1200,
-          freqEnd: 90,
-          duration: 0.24,
-          volume: 0.42,
+          freqEnd: 85,
+          duration: 0.26,
+          volume: 0.45,
           q: 0.85,
           pan,
-          wet: 0.32,
+          wet: 0.34,
           attack: 0.004,
           useWhite: true,
         });
         return;
       }
-      if (special || !b?.hp) duckAmbience(0.65);
-      // Heavy sub-impact + armor/flesh tear + crisp edge bite
+      if (special || !b?.hp) duckAmbience(0.7);
+      // Dual-track impact: heavy iron plate dent on armored targets vs visceral cloth-rip & flesh cut on Ronin
       taiko(
-        special ? 52 : heavy ? 66 : 88,
-        special ? 0.58 : heavy ? 0.46 : 0.34,
+        special ? 48 : heavy ? 62 : 84,
+        special ? 0.62 : heavy ? 0.48 : 0.36,
         pan,
       );
       noiseBurst({
-        freqStart: special ? 4800 : heavy ? 2900 : 4100,
-        freqEnd: 110,
-        duration: special ? 0.34 : 0.22,
-        volume: special ? 0.58 : heavy ? 0.46 : 0.38,
-        q: 0.95,
+        freqStart: special
+          ? 5200
+          : targetArmored
+            ? 2400
+            : heavy
+              ? 3400
+              : 4600,
+        freqEnd: targetArmored ? 140 : 95,
+        duration: special ? 0.36 : targetArmored ? 0.2 : 0.24,
+        volume: special ? 0.6 : heavy ? 0.48 : 0.42,
+        q: targetArmored ? 1.25 : 0.85,
         pan,
-        wet: 0.36,
-        attack: 0.003,
+        wet: 0.38,
+        attack: 0.0025,
         useWhite: true,
       });
-      if (!b?.id) armorRattle(pan, 0.14); // hitting armored 赤鬼 rattles his plates
-      if (part === "頭部" || special) {
+      if (targetArmored) {
+        // Metallic plate impact + lamellar armor scatter
         steelClang({
-          base: part === "頭部" ? 1320 : 880,
-          duration: 0.58,
-          volume: 0.42,
-          bright: 1.25,
+          base: 490,
+          duration: 0.3,
+          volume: 0.34,
+          bright: 0.82,
+          pan,
+          wet: 0.32,
+          heavy: true,
+        });
+        armorRattle(pan, 0.22);
+      }
+      if (critical) {
+        steelClang({
+          base: part === "頭部" ? 1380 : special ? 920 : 1580,
+          duration: special ? 0.64 : 0.38,
+          volume: part === "頭部" || special ? 0.44 : 0.24,
+          bright: 1.32,
           pan,
           wet: 0.52,
           heavy: special,
@@ -793,8 +1044,8 @@ export function createAudio() {
       }
       if (!b?.hp) {
         // Dramatic finisher breath & distant temple bell tail
-        taiko(46, 0.52, pan, 0.08);
-        shakuhachi(scale[1], 3.0, 0.06, -pan * 0.4);
+        taiko(44, 0.58, pan, 0.07);
+        shakuhachi(scale[1], 3.2, 0.065, -pan * 0.4);
       }
     }
   }
@@ -807,7 +1058,9 @@ export function createAudio() {
     players,
     dt = 0.016,
     panOf = () => 0,
+    place = 0,
   ) {
+    currentStage = place;
     if (!ac || !windL || !windR) return;
     const target =
       !enabled || paused ? 0.0001 : inDuel ? (slow > 0 ? 0.018 : 0.068) : 0.036;
@@ -830,7 +1083,11 @@ export function createAudio() {
         if (f.landed && lastSteps[f.slot] !== f.landed) {
           lastSteps[f.slot] = f.landed;
           const pan = panOf(f);
-          footstep(!f.id, pan);
+          footstep(!f.id, pan, place, "walk", f.hero);
+        }
+        if (f.stopCount && lastStops[f.slot] !== f.stopCount) {
+          lastStops[f.slot] = f.stopCount;
+          footstep(!f.id, panOf(f), place, "stop", f.hero);
         }
       }
       // Subtle atmospheric shakuhachi phrases during duel
@@ -869,6 +1126,7 @@ export function createAudio() {
 
   function resetSteps() {
     lastSteps = [0, 0];
+    lastStops = [0, 0];
     pulseTimer = 0;
     pulseBeat = 0;
     fluteTimer = 3.2;

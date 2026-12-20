@@ -2318,7 +2318,6 @@ export function warrior(
         up < 0.035 &&
         !block &&
         !hurt &&
-        !dodge &&
         s.action !== "tsuba" &&
         (!s.victory || s.victory > 0.72);
       bladeMesh.visible = !stowed;

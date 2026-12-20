@@ -19,7 +19,7 @@ export function phases(f, H) {
   const { start, end, duration, hold } = attackWindow(f);
   const t = f.age,
     // Pronounced martial-arts anticipation hold ("定勢") right before explosive launch
-    top = Math.min(start * 0.28, H ? 0.115 : 0.072);
+    top = Math.min(start * 0.28, H ? 0.12 : 0.068);
   const load =
     f.hero === 5 &&
     ((f.style === "bash" && f.contact?.action === "block") ||
@@ -29,21 +29,21 @@ export function phases(f, H) {
   const settle = ease((t - end - hold) / Math.max(0.04, f.total - end - hold));
   const up = load * (1 - settle);
   const curve = H ? whipHeavy : whipLight;
-  // Each channel passes its contact key shortly before the cutting edge (hips -> ribs -> reach -> blade).
+  // Pronounced 4-stage kinetic whip chain (hips -> ribs -> reach -> blade) for visceral full-body torque
   const channel = (lead) => curve((t - start + lead) / (duration + lead * 0.68));
-  const hips = channel(H ? 0.074 : 0.056),
-    ribs = channel(H ? 0.036 : 0.027),
-    reach = channel(H ? 0.015 : 0.011);
+  const hips = channel(H ? 0.084 : 0.058),
+    ribs = channel(H ? 0.04 : 0.029),
+    reach = channel(H ? 0.016 : 0.011);
   const swing = curve((t - start) / duration);
   const poised =
     t >= start - top && t < start
       ? Math.sin((Math.PI * (t - (start - top))) / Math.max(0.01, top))
       : 0;
-  // Subtle blade/wrist inertial brake tremor right as the cut locks into 殘心 hold
+  // Crisp blade/wrist inertial brake tremor right as the cut locks into 殘心 hold
   const after = Math.max(0, t - end);
   const shiver =
     t >= end && t < end + hold
-      ? Math.sin(56 * after) * Math.exp(-15 * after) * (H ? 0.014 : 0.0065)
+      ? Math.sin(62 * after) * Math.exp(-14 * after) * (H ? 0.018 : 0.0085)
       : 0;
   return {
     swing,
@@ -84,8 +84,8 @@ export function swingPath(grip, blade, key, p, hero) {
   if (hero === 3 || hero === 4) hand.z -= 0.052;
   grip.lerp(hand, up);
   if (hero === 5 && settle) {
-    grip.z += up * (1 - up) * 0.66;
-    grip.x += up * (1 - up) * 0.36;
+    grip.z += up * (1 - up) * 0.78;
+    grip.x += up * (1 - up) * 0.42;
   }
   const point = new Vector3(...from);
   if (axial) point.lerp(new Vector3(...to), swing);

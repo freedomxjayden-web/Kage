@@ -257,6 +257,7 @@ function loop(now) {
     duel?.players,
     dt,
     panOf,
+    contract?.place ?? 0,
   );
   optics.draw(
     menu,
@@ -383,6 +384,11 @@ function feedback(kind, f, b, damage) {
   }
   const pan = panOf(b || f);
   cameraRig.event(kind, f, b);
+  if (kind === "guardUp" || kind === "dodgeStart") {
+    fx.notify(kind, f, b);
+    sfx.combat(kind, f, b, panOf(f));
+    return;
+  }
   if (kind === "tsuba") {
     if (isPlayer) message("鍔迫合！快按斬擊搶先手", 0.55);
     fx.notify(kind, f, b);
@@ -505,9 +511,12 @@ function feedback(kind, f, b, damage) {
         comboTag,
       f.style === "finisher" || f.style === "special" ? 0.92 : 0.68,
     );
-    if (f.style === "finisher" || f.style === "special") slow = 0.14;
+    if (f.style === "finisher" || f.style === "special") slow = 0.16;
     else $("feedback").dataset.side = b.slot;
-    if (!b.hp) slow = Math.max(slow, 0.58);
+    if (!b.hp) {
+      slow = Math.max(slow, 0.68);
+      stop = Math.max(stop, 0.12);
+    }
   } else {
     message(
       kind === "clash" ? "拼刀！" : kind === "guard" ? "格擋" : "閃避",
