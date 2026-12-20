@@ -1,0 +1,842 @@
+import { roster } from "./roster.js";
+import {
+  sample,
+  swept,
+  active,
+  contact,
+  front,
+  armor,
+  recovering,
+  phase,
+} from "./collision.js";
+import { plant } from "./footwork.js";
+export const arenaRadius = 5.15;
+const angle = (x) => Math.atan2(Math.sin(x), Math.cos(x));
+const target = (f, b) => Math.atan2(b.x - f.x, b.z - f.z);
+import { settings } from "./tuning.js";
+// Fixed-step duel simulation. Positive z points towards the viewer.
+export const weapons = [
+  {
+    name: "赤鬼",
+    damage: 22,
+    wind: 0.48,
+    recovery: 0.5,
+    reach: 2.02,
+    pace: 1.82,
+    guard: 0.96,
+    evade: 0.54,
+    step: 1.25,
+    inv: 0.29,
+    perfect: 0.145,
+  },
+  {
+    name: "雪月",
+    damage: 15,
+    wind: 0.3,
+    recovery: 0.32,
+    reach: 1.74,
+    pace: 2.65,
+    guard: 0.56,
+    evade: 0.36,
+    step: 1.52,
+    inv: 0.245,
+    perfect: 0.125,
+  },
+];
+for (const [
+  i,
+  damage,
+  wind,
+  recovery,
+  reach,
+  pace,
+  guard,
+  evade,
+  step,
+  inv,
+  perfect,
+] of [
+  [2, 12, 0.248, 0.285, 1.44, 2.94, 0.46, 0.33, 1.56, 0.217, 0.112],
+  [3, 18, 0.41, 0.48, 2.35, 2.04, 0.68, 0.5, 1.27, 0.26, 0.127],
+  [4, 20, 0.445, 0.49, 2.19, 1.95, 0.87, 0.485, 1.28, 0.26, 0.137],
+  [5, 17, 0.365, 0.41, 1.83, 2.43, 0.62, 0.4, 1.36, 0.24, 0.13],
+])
+  weapons[i] = {
+    damage,
+    wind,
+    recovery,
+    reach,
+    pace,
+    guard,
+    evade,
+    step,
+    inv,
+    perfect,
+  };
+roster.forEach((r, i) => Object.assign(weapons[i], r));
+export const maxHP = 120;
+const clamp = (n, a, b) => Math.min(b, Math.max(a, n)),
+  distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+function fighter(hero, side) {
+  const id = roster[hero].frame;
+  return {
+    id,
+    hero,
+    renderIndex: hero,
+    w: weapons[hero],
+    blocks: 0,
+    breaks: 0,
+    feints: 0,
+    still: 0,
+    maxCombo: 0,
+    x: -side * 1.94,
+    z: 0,
+    slot: side < 0 ? 1 : 0,
+    yaw: (side * Math.PI) / 2,
+    stride: 0,
+    vx: 0,
+    vz: 0,
+    pushX: 0,
+    pushZ: 0,
+    hp: maxHP,
+    posture: 0,
+    hitPart: "",
+    action: "idle",
+    age: 0,
+    total: 0,
+    speed: 0,
+    wind: 0,
+    style: "",
+    deflect: 0,
+    power: 0,
+
+    cool: 0,
+    chain: 0,
+    chainStep: 0,
+    combo: 0,
+    comboTimer: 0,
+    hits: 0,
+    attacks: 0,
+    parries: 0,
+    queued: null,
+  };
+}
+function snapshot(f) {
+  return {
+    ...f,
+    previous: null,
+    current: null,
+    contact: null,
+    originRig: null,
+  };
+}
+function enter(f, action, total = 0) {
+  f.passing = false;
+  f.feintRead = false;
+  f.still = 0;
+  f.bindCut = false;
+  f.bound = false;
+  f.swung = false;
+  f.contact = null;
+  f.action = action;
+  f.age = 0;
+  f.total = total;
+  f.speed = 0;
+  f.resolved = false;
+  f.cued = false;
+  f.burst = false;
+}
+// Final recovery can be shortened. Invulnerability, damage and guard windows cannot.
+export function cancelLead(f) {
+  if (f.action === "attack" && f.style !== "special")
+    return f.id ? 0.09 : 0.065;
+  if (f.action === "block") return 0.085;
+  if (f.action === "dodge") return f.id ? 0.06 : 0.045;
+  return 0;
+}
+function finish(f) {
+  if (f.action === "attack" && ["cut", "sweep"].includes(f.style)) {
+    f.chain = 0.42;
+    f.chainStep = 1;
+  } else if (f.action === "attack" && f.style === "follow") {
+    f.chain = 0.45;
+    f.chainStep = 2;
+  } else {
+    f.chainStep = 0;
+  }
+  if (f.action === "block") f.cool = 0.19;
+  enter(f, "idle");
+}
+function decide(f, button, x, z, emit) {
+  if (button === "block" && (f.cool > 0 || f.action === "block")) return false;
+  if (f.action !== "idle") {
+    const canFeint =
+      f.action === "attack" &&
+      f.style !== "special" &&
+      (button === "block" || button === "dodge") &&
+      f.age > 0.045 &&
+      f.age < f.wind * 0.48 &&
+      f.posture < 85;
+    if (canFeint) {
+      f.posture = Math.min(95, f.posture + 12);
+      f.feints++;
+      if (emit) emit("feint", f);
+      enter(f, "idle");
+    } else {
+      if (f.age + 1e-8 < f.total - cancelLead(f)) return false;
+      finish(f);
+    }
+  }
+  f.queued = null;
+  let w = f.w;
+  if (button === "attack") {
+    let style =
+      f.power > 0
+        ? "special"
+        : Math.abs(z) > 0.55
+          ? "sweep"
+          : x > 0.45
+            ? "thrust"
+            : x < -0.45
+              ? "retreat"
+              : f.chain > 0
+                ? f.chainStep >= 2
+                  ? "finisher"
+                  : "follow"
+                : "cut";
+    f.style = style;
+    f.counterSource = style === "special" ? f.powerSource : null;
+    f.attacks++;
+    const [wind, recovery, range, advance, mult] = {
+      special: [0.205, 0.5, 2.22, 1.98, 1.68],
+      finisher: [w.wind * 0.92, w.recovery + 0.12, w.reach + 0.14, 0.54, 1.38],
+      sweep: [w.wind + 0.052, w.recovery, w.reach - 0.12, 0.24, 0.96],
+      thrust: [w.wind + 0.04, w.recovery + 0.095, w.reach + 0.08, 0.76, 0.92],
+      retreat: [w.wind * 0.74, w.recovery, w.reach, -0.42, 0.82],
+      follow: [w.wind * 0.78, w.recovery + 0.04, w.reach + 0.04, 0.3, 1.15],
+      cut: [w.wind, w.recovery, w.reach, 0.24, 1],
+    }[style];
+    f.draw = f.hero === 5 && style === "cut" && f.still >= 0.5;
+    f.wind =
+      wind -
+      (f.draw ? 0.112 : 0) -
+      (f.hero === 3 && style === "thrust" ? 0.068 : 0);
+    f.rangeHint =
+      range + (f.hero === 2 ? 0.37 : 0.71) + (style === "thrust" ? 0.52 : 0);
+    f.range = range;
+
+    f.advance = advance + (f.hero === 2 && advance > 0 ? 0.18 : 0);
+    f.damage = Math.round(w.damage * mult * (f.draw ? 1.38 : 1));
+    f.power = f.chain = f.chainStep = 0;
+    enter(f, "attack", f.wind + recovery);
+  } else if (button === "block" && f.cool <= 0) {
+    enter(f, "block", w.guard + 0.21);
+  } else if (button === "dodge") {
+    let d = Math.hypot(x, z);
+    f.dx = d > 0.2 ? x / d : -1;
+    f.dz = d > 0.2 ? z / d : 0;
+    f.origin = { x: f.x, z: f.z, yaw: f.yaw };
+    f.path = false;
+    f.originRig = sample(f, f.time || 0);
+    enter(f, "dodge", w.evade);
+  } else return false;
+  return true;
+}
+function fence(f) {
+  const d = Math.hypot(f.x, f.z);
+  if (d > arenaRadius) {
+    f.x *= arenaRadius / d;
+    f.z *= arenaRadius / d;
+  }
+}
+export function separate(p, e) {
+  fence(p);
+  fence(e);
+  const spacing = 0.94;
+  for (let k = 0; k < 6; k++) {
+    const d = distance(p, e);
+    if (d >= spacing - 1e-7) return;
+    const x = d ? (p.x - e.x) / d : Math.sin(p.yaw),
+      z = d ? (p.z - e.z) / d : Math.cos(p.yaw);
+    const move = (spacing - d) / 2;
+    p.x += x * move;
+    p.z += z * move;
+    e.x -= x * move;
+    e.z -= z * move;
+    fence(p);
+    fence(e);
+  }
+  if (distance(p, e) < spacing - 0.0001) {
+    const normal = Math.atan2(p.z - e.z, p.x - e.x);
+    const mx = (p.x + e.x) * 0.5,
+      mz = (p.z + e.z) * 0.5;
+    const k = Math.min(
+      1,
+      (arenaRadius - spacing * 0.5) / (Math.hypot(mx, mz) || 1),
+    );
+    p.x = mx * k + Math.cos(normal) * spacing * 0.5;
+    p.z = mz * k + Math.sin(normal) * spacing * 0.5;
+    e.x = mx * k - Math.cos(normal) * spacing * 0.5;
+    e.z = mz * k - Math.sin(normal) * spacing * 0.5;
+  }
+}
+function push(f, from, strength, hit) {
+  const x = f.x - from.x,
+    z = f.z - from.z,
+    d = Math.hypot(x, z) || 1;
+  const vx = hit?.velocity.x || 0,
+    vz = hit?.velocity.z || 0,
+    s = Math.hypot(vx, vz) || 1;
+  const dx = x / d + (vx / s) * 0.52,
+    dz = z / d + (vz / s) * 0.52;
+  f.pushX = strength * dx;
+  f.pushZ = strength * dz;
+  f.recoilX = dx * Math.cos(f.yaw) - dz * Math.sin(f.yaw);
+  f.recoilZ = -dx * Math.sin(f.yaw) - dz * Math.cos(f.yaw);
+}
+export class Duel {
+  constructor(
+    id,
+    emit = () => {},
+    rng = Math.random,
+    opponent = id === 0 ? 1 : 0,
+    level = 1,
+  ) {
+    this.level = level;
+    this.p = fighter(id, 1);
+    this.e = fighter(opponent, -1);
+    this.players = [this.p, this.e];
+    this.emit = emit;
+    this.rng = rng;
+    this.time = 0;
+    this.clock = 90;
+    this.aiWait = 0.65;
+    this.repetition = 0;
+    this.responded = false;
+    this.aiX = 0;
+    this.aiZ = 0;
+    this.ended = false;
+  }
+  input(key, x = 0, z = 0, f = this.p) {
+    if (this.ended) return "ignored";
+    if (decide(f, key, x, z, this.emit)) return "executed";
+    if (settings.buffer > 0) {
+      f.queued = { key, x, z, ttl: settings.buffer / 1000 };
+      return "buffered";
+    }
+    return "ignored";
+  }
+  think(dt) {
+    const a = this.e,
+      b = this.p,
+      d = distance(a, b),
+      gap = Math.abs(Math.sin(target(a, b) - a.yaw)) * d;
+    this.aiWait -= dt;
+    if (b.action !== "attack") this.responded = false;
+    if (b.action === "attack" && b.attacks !== this.lastAttack) {
+      this.lastAttack = b.attacks;
+      this.responded = false;
+      const predictable =
+        b.style === this.lastStyle ||
+        ["cut", "follow", "finisher"].includes(b.style);
+      this.lastStyle = b.style;
+      this.repetition = predictable ? Math.min(4, this.repetition + 1) : 0;
+      this.reaction = [0.286, 0.168, 0.124][this.level] + this.rng() * 0.089;
+    }
+    if (
+      b.action !== "attack" &&
+      (b.age > 1 || b.action === "block" || b.action === "dodge")
+    )
+      this.repetition = 0;
+    // Decide once per visible commitment. Never inspect buffered player inputs.
+    if (
+      a.action === "attack" &&
+      !a.feintRead &&
+      a.style !== "special" &&
+      a.age >= 0.092 &&
+      a.age < a.wind * 0.46 &&
+      a.posture < 55 &&
+      b.action === "block" &&
+      b.age > 0.07
+    ) {
+      a.feintRead = true;
+      if (this.rng() < [0.04, 0.26, 0.53][this.level]) {
+        decide(a, "dodge", 0.55, this.rng() < 0.5 ? 1 : -1, this.emit);
+        this.aiWait = 0.22;
+      }
+    }
+    if (a.action !== "idle") return;
+    if (a.power > 0 && a.age > 0.09) {
+      decide(a, "attack", 0, 0);
+      return;
+    }
+    // Only respond to a visible wind-up once per attack. There is no input reading.
+
+    if (
+      b.action === "attack" &&
+      b.age >= this.reaction &&
+      b.age < b.wind &&
+      !this.responded &&
+      d < b.rangeHint
+    ) {
+      this.responded = true;
+      const roll = this.rng() + [0.25, 0, -0.104][this.level];
+      if (roll < 0.09 + this.repetition * 0.117 && decide(a, "block", 0, 0))
+        return;
+      if (roll < 0.2 + this.repetition * 0.177) {
+        decide(
+          a,
+          "dodge",
+          b.style === "thrust" ? 0.1 : -0.45,
+          this.rng() < 0.5 ? 1 : -1,
+        );
+        return;
+      }
+    }
+    if (
+      this.repetition >= 2 &&
+      b.action === "attack" &&
+      b.age < b.wind &&
+      d < b.range + 0.52
+    )
+      return;
+    if (
+      this.repetition >= 2 &&
+      b.action === "attack" &&
+      b.age >= b.wind &&
+      d < a.w.reach + 0.21 &&
+      gap < 0.63 &&
+      a.age > 0.045
+    ) {
+      decide(a, "attack", 0, 0);
+      this.aiWait = a.total + 0.31;
+      return;
+    }
+    if (
+      this.level > 0 &&
+      recovering(b) &&
+      !b.resolved &&
+      this.aiWait < 0.22 &&
+      d < a.w.reach + 0.62 &&
+      a.age > 0.12
+    ) {
+      decide(a, "attack", d > a.w.reach || a.hero === 3 ? 1 : 0, 0, this.emit);
+      this.aiWait = a.total + 0.24;
+      return;
+    }
+    if (this.aiWait <= 0) {
+      const r = this.rng();
+      const cautious = a.posture > 65 || (a.hp < 45 && b.hp > a.hp + 20);
+      this.aiWait = (cautious ? 0.24 : 0.17) + this.rng() * 0.24;
+      // Chain AI 2-hit / 3-hit combos when in close range
+      if (a.chain > 0 && d < a.w.reach + 0.32 && r < (a.id ? 0.68 : 0.52)) {
+        decide(a, "attack", 0, 0, this.emit);
+        this.aiWait = a.total + 0.16 + this.rng() * 0.28;
+        return;
+      }
+      this.aiZ = r > 0.62 ? 0.62 : r < 0.22 ? -0.58 : 0;
+      this.aiX =
+        (cautious || a.hero === 3 || a.hero === 5) && d < a.w.reach + 0.15
+          ? -0.35
+          : 1;
+      if (d < a.w.reach + 0.55 && gap < 1.25) {
+        if (r < (cautious ? 0.52 : 0.66)) {
+          const towards = a.hero === 3 || d > a.w.reach + 0.08 || r < 0.18;
+          decide(
+            a,
+            "attack",
+            towards ? 1 : 0,
+            gap > 0.52 || r < (a.hero === 4 ? 0.39 : a.hero === 3 ? 0 : 0.11)
+              ? 0.9
+              : 0,
+            this.emit,
+          );
+          this.aiWait =
+            a.total + [0.6, 0.18, 0.12][this.level] + this.rng() * 0.36;
+        } else if (r < 0.8 && d < a.w.reach + 0.1)
+          decide(a, "block", 0, 0, this.emit);
+        else {
+          this.aiX = -0.45;
+          this.aiZ = this.rng() < 0.5 ? 0.72 : -0.72;
+        }
+      }
+    }
+  }
+  update(f, b, x, z, dt) {
+    f.age += dt;
+    f.still = f.action === "idle" && Math.hypot(x, z) < 0.1 ? f.still + dt : 0;
+    for (let k of ["cool", "power", "chain", "deflect", "comboTimer"])
+      f[k] = Math.max(0, f[k] - dt);
+    if (f.comboTimer <= 0) f.combo = 0;
+    if (f.chain <= 0) f.chainStep = 0;
+    if (f.action === "idle" && f.posture > 0)
+      f.posture = Math.max(0, f.posture - 15 * dt);
+    if (f.action !== "idle" && f.age >= f.total) finish(f);
+    if (f.action === "attack" && f.style === "special" && !f.burst) {
+      f.burst = true;
+      this.emit("release", f, b);
+    }
+    if (
+      f.action === "attack" &&
+      !f.resolved &&
+      f.age >= f.wind - (f.cueLead ?? 0.245) &&
+      !f.cued
+    ) {
+      f.cued = true;
+      this.emit("cue", f, b);
+    }
+    const yawGoal = target(f, b);
+    const rate =
+      f.action === "idle"
+        ? 11
+        : f.action === "block"
+          ? 3.3
+          : f.action === "dodge"
+            ? 8
+            : f.action === "attack" &&
+                f.age <
+                  f.wind - (f.style === "thrust" ? (f.cueLead ?? 0.245) : 0.147)
+              ? 5.4
+              : 0;
+    f.yaw += clamp(angle(yawGoal - f.yaw), -rate * dt, rate * dt);
+    if (f.queued) {
+      const q = f.queued;
+      q.ttl -= dt;
+      if (q.ttl < -1e-8 || decide(f, q.key, q.x, q.z, this.emit))
+        f.queued = null;
+    }
+    // Inputs are radial and tangential in the opponent's local lock-on frame.
+    let forward = 0,
+      side = 0,
+      basis = yawGoal;
+    if (f.action === "idle" || (f.action === "block" && f.age < f.w.guard)) {
+      const v =
+        (f.action === "idle" ? f.w.pace : 0.32) / Math.max(1, Math.hypot(x, z));
+      forward = x * v;
+      side = z * v;
+      // Follow the chord of the intended arc to avoid gaining range each lap.
+      if (side) {
+        const r = Math.max(distance(f, b), 0.94);
+        const arc = (side * dt) / r;
+        forward += (r * (1 - Math.cos(arc))) / dt;
+        side = (r * Math.sin(arc)) / dt;
+      }
+    } else if (f.action === "attack") {
+      basis = f.yaw;
+      const span = f.id ? 0.132 : 0.174,
+        p = (f.age - f.wind + span) / span;
+      if (p > 0 && p < 1) {
+        forward = (f.advance * Math.sin(Math.PI * p) * Math.PI) / (2 * span);
+        const pole = f.hero === 3 || f.hero === 4;
+        const stopGap = pole
+          ? f.hero === 3
+            ? 2.28
+            : 1.82
+          : f.style === "special"
+            ? 1.27
+            : f.style === "thrust"
+              ? 1.12
+              : 1.06;
+        if (pole && distance(f, b) < stopGap && f.style !== "retreat") {
+          forward = -Math.min(
+            (stopGap - distance(f, b)) / dt,
+            (stopGap - distance(f, b)) * 27,
+          );
+        }
+        if (forward > 0)
+          forward = Math.min(
+            forward,
+            Math.max(0, distance(f, b) - stopGap) / dt,
+          );
+      }
+    } else if (f.action === "dodge") {
+      const u = f.age / f.w.evade,
+        v = ((f.w.step * Math.PI) / (2 * f.w.evade)) * Math.sin(Math.PI * u);
+      if (!f.path) {
+        f.path = true;
+        f.passing =
+          f.dx > 0.35 && Math.abs(f.dz) > 0.35 && distance(f, b) < 1.88;
+        f.orbitStart = target(b, f);
+        f.orbitGap = distance(f, b);
+      }
+      if (f.passing) {
+        const q = (1 - Math.cos(Math.PI * u)) * 0.5;
+        const phi =
+          f.orbitStart +
+          Math.sign(f.dz) * q * (f.hero === 2 ? 2.88 : f.id ? 2.52 : 2.26);
+        const radius = f.orbitGap + (0.995 - f.orbitGap) * q;
+        f.x = b.x + Math.sin(phi) * radius;
+        f.z = b.z + Math.cos(phi) * radius;
+      } else {
+        basis = f.origin.yaw;
+        forward = f.dx * v;
+        side = f.dz * v;
+      }
+    }
+    const sn = Math.sin(basis),
+      cs = Math.cos(basis);
+    f.speed =
+      f.action === "idle"
+        ? Math.hypot(forward, side) * (forward < 0 ? -1 : 1)
+        : 0;
+    f.x += (sn * forward - cs * side + f.pushX) * dt;
+    f.z += (cs * forward + sn * side + f.pushZ) * dt;
+    f.pushX *= Math.exp(-10 * dt);
+    f.pushZ *= Math.exp(-10 * dt);
+    f.stride += f.speed * dt * 6;
+  }
+  strike(a, b, hit) {
+    a.impact = b.impact = hit;
+    const along =
+      hit.edge === 3 ? 0.65 : ((hit.edge ?? 1) + (hit.along ?? 0.5)) / 3;
+    const rear = !front(b, a);
+    const sweet = along >= 0.52 && along < 0.9;
+    const tip = along >= 0.91;
+    const close = along < 0.12;
+    const flank = rear ? 12 : 0;
+    const edgePressure =
+      (sweet ? 7 : close ? -4 : 0) +
+      (a.hero === 4 && a.style === "sweep" ? 16 : 0);
+    a.contactZone = rear
+      ? "背擊"
+      : sweet
+        ? "刃心"
+        : tip
+          ? "刀尖"
+          : close
+            ? "近柄"
+            : "";
+
+    a.resolved = true;
+
+    const evading = b.action === "dodge" && b.age < b.w.inv;
+
+    let blocking = b.action === "block" && b.age <= b.w.guard && front(b, a);
+    let perfect =
+      (evading && b.age < 0.155) || (blocking && b.age <= b.w.perfect);
+    if (perfect) {
+      b.deflect = blocking ? 0.19 : 0;
+      b.power = 1.85;
+      b.powerSource = blocking ? "parry" : "dodge";
+      b.parries++;
+      if (blocking) {
+        b.posture = Math.max(0, b.posture - 36);
+        a.posture = Math.min(99, a.posture + 36);
+      }
+
+      const contact = snapshot(a);
+      enter(a, "hurt", 0.81);
+      a.contact = contact;
+      a.hitPart = "";
+      push(a, b, 2.2);
+      if (blocking) {
+        const defence = snapshot(b);
+        enter(b, "idle");
+        b.contact = defence;
+      } else if (!b.passing) b.total = Math.min(b.total, b.age + 0.155);
+      this.emit(evading ? "perfectDodge" : "parry", b, a);
+    } else if (evading) {
+      this.emit("miss", b, a);
+    } else if (blocking && a.style !== "special") {
+      b.blocks++;
+      const poiseDmg =
+        edgePressure +
+        (a.id === 0 ? 38 : 22) +
+        (a.style === "finisher" ? 16 : 0);
+      b.posture = Math.min(100, b.posture + poiseDmg);
+      if (b.posture >= 100) {
+        b.posture = 0;
+        a.breaks++;
+        b.combo = 0;
+        if (!a.power) a.powerSource = "break";
+        a.power = Math.max(a.power, 1.55);
+        const broken = snapshot(b);
+        enter(b, "hurt", 0.76);
+        b.contact = broken;
+        b.hitPart = "破防";
+        push(b, a, 5.4, hit);
+        this.emit("guardBreak", a, b);
+      } else {
+        a.bound = a.age;
+        push(b, a, 3.25, hit);
+        this.emit("guard", b, a);
+      }
+    } else {
+      const part = hit?.part || "軀幹";
+      const armored = armor(b) && a.style !== "special";
+      const counterHit = a.hero === 1 && recovering(b) && !armored;
+      const lance = a.hero === 3 && a.style === "thrust";
+      const zone = lance
+        ? tip || sweet
+          ? 1.32
+          : 0.8
+        : a.style === "special" || a.style === "thrust"
+          ? 1
+          : close
+            ? 0.85
+            : tip
+              ? 0.9
+              : 1;
+      const rawDamage = Math.round(
+        a.damage * (armored ? 0.55 : counterHit ? 1.25 : zone),
+      );
+      b.lastHit = {
+        move: a.style,
+        phase: phase(b),
+        part,
+        rear,
+        zone: a.contactZone,
+      };
+      b.punished = recovering(b);
+      const dmg = Math.min(b.hp, rawDamage);
+      b.hp -= dmg;
+      a.hits++;
+      a.combo = (a.combo || 0) + 1;
+      a.comboTimer = 1.65;
+      a.maxCombo = Math.max(a.maxCombo, a.combo);
+      b.combo = 0;
+      b.posture = Math.min(
+        95,
+        b.posture +
+          edgePressure +
+          flank +
+          (a.hero === 2 && a.combo > 1 ? 12 : 0) +
+          (a.id === 0 ? 22 : 14) +
+          (part === "頭部" ? 18 : 0) +
+          (a.style === "finisher" ? 16 : 0),
+      );
+      if (armored && b.hp > 0) {
+        if (a.hero === 3 || a.hero === 4) a.bound = a.age;
+        b.hitPart = "霸體";
+        this.emit("armorHit", a, b, dmg);
+      } else {
+        if (a.hero === 3 || a.hero === 4) a.bound = a.age;
+        push(
+          b,
+          a,
+          a.style === "special"
+            ? 8.4
+            : a.style === "finisher"
+              ? 6.4
+              : a.id === 0
+                ? 4.6
+                : 3.4,
+          hit,
+        );
+        const struck = snapshot(b);
+        enter(
+          b,
+          b.hp ? "hurt" : "dead",
+          b.hp
+            ? a.style === "finisher"
+              ? 0.42
+              : part === "頭部"
+                ? 0.36
+                : 0.285
+            : 99,
+        );
+        b.contact = struck;
+        b.hitPart = part;
+        b.counter = counterHit;
+        this.emit("hit", a, b, dmg);
+      }
+    }
+  }
+  collide() {
+    const [a, b] = this.players,
+      aa = active(a),
+      bb = active(b);
+    const ab =
+      aa && contact(a, b, a.previous, a.current, b.previous, b.current);
+    const ba =
+      bb && contact(b, a, b.previous, b.current, a.previous, a.current);
+    const clash =
+      aa &&
+      bb &&
+      swept(
+        a.current.edges,
+        b.current.edges,
+        a.previous.edges,
+        b.previous.edges,
+      );
+    if (clash && (!ab || clash.t <= ab.t) && (!ba || clash.t <= ba.t)) {
+      for (const f of this.players) {
+        const pose = snapshot(f);
+        enter(f, "hurt", 0.32);
+        f.contact = pose;
+        f.impact = clash;
+        push(f, f === a ? b : a, 5.2 - 2 * clash.angle);
+      }
+      this.emit("clash", a, b);
+    } else if (ab && (!ba || ab.t <= ba.t)) this.strike(a, b, ab);
+    else if (ba) this.strike(b, a, ba);
+  }
+  step(dt, x = 0, z = 0, ai = true) {
+    if (this.ended) {
+      for (let f of this.players)
+        if (f.action === "dead") f.age += dt;
+        else if (f.action !== "idle" && (f.age += dt) >= f.total)
+          enter(f, "idle");
+      return;
+    }
+    this.time += dt;
+    this.clock = Math.max(0, this.clock - dt);
+    if (ai) this.think(dt);
+    const { p, e } = this;
+    for (const f of this.players) {
+      f.oldX = f.x;
+      f.oldZ = f.z;
+      f.time = this.time;
+    }
+    this.update(p, e, x, z, dt);
+    this.update(e, p, this.aiX, this.aiZ, dt);
+    separate(p, e);
+    // Read an incoming parallel wind-up and close the inner line with the blade.
+    // This only changes the pose; the two swept edges still have to touch.
+    if (
+      p.action === "attack" &&
+      e.action === "attack" &&
+      p.style === "cut" &&
+      e.style === "cut" &&
+      Math.abs(p.wind - p.age - e.wind + e.age) < 0.064 &&
+      p.age < p.wind - 0.081 &&
+      e.age < e.wind - 0.081 &&
+      front(p, e) &&
+      front(e, p)
+    ) {
+      p.bindCut = e.bindCut = true;
+    }
+    for (const f of this.players) {
+      f.vx = (f.x - f.oldX) / dt;
+      f.vz = (f.z - f.oldZ) / dt;
+      plant(f, dt, settings["size" + f.id]);
+      if (active(f) && !f.swung) {
+        f.swung = true;
+        this.emit("swing", f, f === p ? e : p);
+      }
+    }
+    if (
+      this.players.some(
+        (f) =>
+          f.action === "attack" &&
+          !f.resolved &&
+          f.age >= f.wind - 0.112 &&
+          f.age < f.wind + 0.092,
+      )
+    ) {
+      for (const f of this.players) {
+        f.previous = f.current;
+        f.current = sample(f, this.time);
+        f.previous ??= f.current;
+      }
+      this.collide();
+    } else {
+      p.current = e.current = null;
+    }
+    if (!p.hp || !e.hp || !this.clock) {
+      this.ended = true;
+      this.result = Math.sign(p.hp - e.hp);
+      this.emit("end", p, e);
+    }
+  }
+}

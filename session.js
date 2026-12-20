@@ -1,0 +1,210 @@
+import { chapters, drills, fields, roster } from "./roster.js";
+export const modes = [
+  "自由決鬥",
+  "修煉道場",
+  "武士試煉",
+  "劇情對決",
+  "生存模式",
+  "本地雙人",
+];
+export const trials = [
+  ["一刀決勝", "雙方只剩 1 點體力，先命中者勝。", 5, 3],
+  ["背水一戰", "以 45 點體力擊敗赤鬼。", 0, 5],
+  ["疾風破陣", "30 秒內擊倒影鴉，超時即敗。", 2, 4],
+  ["鐵壁", "完美防守後用特殊技命中一次。", 4, 2],
+];
+export const config = { mode: 0, opponent: -1, field: 0, level: 1, stage: 0 };
+export const defaults = {
+  quality: 1,
+  flash: true,
+  haptics: true,
+  cinema: true,
+  side: false,
+  large: false,
+  music: 70,
+  sound: 85,
+  wind: 75,
+  cue: 95,
+  keys: ["KeyL", "KeyK", "KeyJ"],
+};
+export function load(key, init) {
+  try {
+    return JSON.parse(localStorage.getItem("kage7." + key)) ?? init;
+  } catch {
+    return init;
+  }
+}
+export function save(key, value) {
+  try {
+    localStorage.setItem("kage7." + key, JSON.stringify(value));
+  } catch {}
+}
+export const prefs = {
+  ...defaults,
+  keys: [...defaults.keys],
+  ...load("options", {}),
+};
+export const records = load("results", {});
+export function plan(hero, wave = 0) {
+  const { mode: m, opponent: o, stage: k, level, field } = config;
+  let rival = o < 0 ? (hero === 0 ? 1 : 0) : o,
+    place = field,
+    title = modes[m],
+    hint = "",
+    story = "";
+  if (m === 1) [title, hint, rival] = drills[k];
+  if (m === 2) [title, hint, rival, place] = trials[k];
+  if (m === 3) [title, story, hint, rival, place] = chapters[k];
+  if (m === 4) {
+    rival = (hero + 1 + (wave % 5)) % 6;
+    place = (field + wave) % 6;
+    title = "第 " + (wave + 1) + " 戰";
+    hint = "每勝回復 20 點體力，直至落敗。";
+  }
+  if (m === 5) hint = "二人共用鍵盤 · 方向鍵移動，1 斬、2 閃、3 擋";
+
+  return {
+    rival,
+    place,
+    title,
+    hint,
+    story,
+    level: m === 4 ? Math.min(2, level + Math.floor(wave / 4)) : level,
+  };
+}
+export function menuControls(refresh) {
+  const $ = (k) => document.getElementById(k);
+  function fill(id, items, selected, callback) {
+    const el = $(id);
+    el.replaceChildren(
+      ...items.map(
+        ([label, value]) => new Option(label, value, false, value === selected),
+      ),
+    );
+    el.onchange = () => {
+      callback(+el.value);
+      refresh();
+    };
+  }
+  fill(
+    "mode",
+    modes.map((x, i) => [x, i]),
+    0,
+    (v) => {
+      config.mode = v;
+      config.stage = 0;
+    },
+  );
+  fill(
+    "level",
+    ["入門", "武士", "劍聖"].map((x, i) => [x, i]),
+    1,
+    (v) => (config.level = v),
+  );
+  fill(
+    "field",
+    fields.map((x, i) => [x, i]),
+    0,
+    (v) => (config.field = v),
+  );
+  return (hero) => {
+    const m = config.mode;
+    const missions = [null, drills, trials, chapters][m];
+
+    const p = plan(hero);
+    $("opponent").parentElement.firstChild.nodeValue = missions
+      ? "章節"
+      : "對手";
+    if (missions)
+      fill(
+        "opponent",
+        missions.map(([x], i) => [x, i]),
+        config.stage,
+        (v) => (config.stage = v),
+      );
+    else
+      fill(
+        "opponent",
+        [["自動", -1], ...roster.map((r) => [r.name, r.hero])],
+        m === 4 ? -1 : config.opponent,
+        (v) => (config.opponent = v),
+      );
+    $("opponent").disabled = m === 4;
+    $("field").disabled = m === 2 || m === 3;
+    $("field").value = p.place;
+    $("level").disabled = m === 1 || m === 5;
+    const mark = records[m + "." + config.stage];
+    $("brief").textContent =
+      m === 4
+        ? "連戰 · 最佳 " + (records.best || 0) + " 勝"
+        : m === 0
+          ? "三盤兩勝　·　對戰 " +
+            roster[p.rival].name +
+            "　·　" +
+            fields[p.place]
+          : (mark && missions ? "已完成 · " : "") +
+            (m === 3
+              ? "卷 " +
+                (config.stage + 1) +
+                "　" +
+                p.title +
+                "　對戰 " +
+                roster[p.rival].name
+              : p.hint);
+    $("fight").querySelector("span").textContent = [
+      "開始決鬥",
+      "進入道場",
+      "接受試煉",
+      "開卷",
+      "開始連戰",
+      "雙人決鬥",
+    ][m];
+  };
+}
+function copy(f) {
+  // Never retain the sampled collision hierarchy or references to future foot positions.
+  const {
+    current,
+    previous,
+    originRig,
+    contact,
+    impact,
+    from,
+    queued,
+    ...body
+  } = f;
+  return {
+    ...body,
+    feet: f.feet?.map((v) => ({ ...v })),
+    contact: contact ? copy(contact) : null,
+  };
+}
+export class Tape {
+  frames = [];
+  length = 0;
+  add(g, dt, label, side, wins = []) {
+    this.length += dt;
+    const [p, e] = g.players.map(copy);
+    this.frames.push({
+      p,
+      e,
+      players: [p, e],
+      side,
+      wins: [...wins],
+      clock: g.clock,
+      time: g.time,
+      at: this.length,
+      label,
+    });
+    while (this.frames.length > 1 && this.frames[1].at < this.length - 5)
+      this.frames.shift();
+  }
+}
+
+// Training isolates one skill. Telegraph the thrust early and hold the missed sweep.
+export function startDrillAttack(g, k) {
+  const e = g.e;
+  g.input("attack", +(k === 0), +(k === 2), e);
+  if (k === 0) e.cueLead = e.wind;
+  if (k === 2) e.total += 0.45;
+}

@@ -1,0 +1,666 @@
+import * as T from "three";
+import { settings } from "./tuning.js";
+const V = T.Vector3;
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const sat = (x) => Math.max(0, Math.min(1, x));
+const point = (obj) => obj.getWorldPosition(new V());
+
+// Multi-echo ghost trail pool for agile dodges & finishers
+function echoPool(scene, actor, count = 3) {
+  const slots = [];
+  for (let i = 0; i < count; i++) {
+    const group = new T.Group(),
+      pairs = [];
+    const mat = new T.MeshBasicMaterial({
+      color: actor.id ? 0x6cecff : 0xff7b38,
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+    });
+    actor.root.traverse((src) => {
+      if (!src.isMesh || !src.frustumCulled) return;
+      const mesh = new T.Mesh(src.geometry, mat);
+      mesh.matrixAutoUpdate = false;
+      group.add(mesh);
+      pairs.push([src, mesh]);
+    });
+    group.visible = false;
+    scene.add(group);
+    slots.push({ group, pairs, mat, remaining: 0, total: 0.34 });
+  }
+  let idx = 0;
+  return {
+    capture() {
+      const s = slots[idx % slots.length];
+      for (const [src, mesh] of s.pairs) mesh.matrix.copy(src.matrixWorld);
+    },
+    show(dur = 0.34) {
+      const s = slots[idx++ % slots.length];
+      for (const [src, mesh] of s.pairs) mesh.matrix.copy(src.matrixWorld);
+      s.remaining = s.total = dur;
+    },
+    tick(dt) {
+      for (const s of slots) {
+        s.remaining = Math.max(0, s.remaining - dt);
+        s.group.visible = s.remaining > 0;
+        s.mat.opacity = 0.14 * (s.remaining / s.total) ** 1.35;
+      }
+    },
+    reset() {
+      for (const s of slots) {
+        s.remaining = 0;
+        s.group.visible = false;
+      }
+    },
+  };
+}
+
+function halo() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d"),
+    r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, "#ffffff");
+  r.addColorStop(0.24, "#ffffffc4");
+  r.addColorStop(1, "#ffffff00");
+  g.fillStyle = r;
+  g.fillRect(0, 0, 64, 64);
+  return new T.CanvasTexture(c);
+}
+
+function slashMark() {
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 32;
+  const g = c.getContext("2d");
+  const grad = g.createLinearGradient(0, 16, 128, 16);
+  grad.addColorStop(0, "rgba(255,255,255,0)");
+  grad.addColorStop(0.18, "rgba(255,255,255,0.95)");
+  grad.addColorStop(0.82, "rgba(255,255,255,0.95)");
+  grad.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = grad;
+  g.beginPath();
+  g.ellipse(64, 16, 60, 6, 0, 0, Math.PI * 2);
+  g.fill();
+  return new T.CanvasTexture(c);
+}
+
+export function effects(scene, actors, camera, rim) {
+  const ghost = actors.map((a) => echoPool(scene, a, 3)),
+    was = actors.map(() => false),
+    last = actors.map(() => 0),
+    pool = [],
+    waves = [],
+    arcs = [],
+    decals = [];
+  const group = new T.Group();
+  scene.add(group);
+  group.visible = false;
+  const shade = document.getElementById("inkShade"),
+    map = halo(),
+    markMap = slashMark();
+
+  // Dynamic 3D combat impact PointLight — illuminates armor, helmets & deck on clashes/hits!
+  const flashLight = new T.PointLight(0xffcf77, 0, 7.5, 1.5);
+  group.add(flashLight);
+  let weather = 0;
+  let flashLife = 0,
+    flashTotal = 0.22,
+    flashPeak = 18;
+
+  const cue = new T.Sprite(
+    new T.SpriteMaterial({
+      map,
+      color: new T.Color(8, 3.6, 0.52),
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+    }),
+  );
+  cue.scale.setScalar(0.42);
+  group.add(cue);
+  const outline = new T.Mesh(
+    new T.RingGeometry(0.077, 0.098, 4),
+    new T.MeshBasicMaterial({
+      color: 0x431607,
+      side: T.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  const otherCue = cue.clone(),
+    otherOutline = outline.clone();
+  group.add(outline, otherCue, otherOutline);
+
+  const streak = new T.OctahedronGeometry(1),
+    leaf = new T.IcosahedronGeometry(1, 0);
+  function bank(kind, count) {
+    for (let i = 0; i < count; i++) {
+      const dust = kind === "dust",
+        metal = kind === "spark";
+      const mat = dust
+        ? new T.SpriteMaterial({ map, color: 0xf4bd84, depthWrite: false })
+        : new T.MeshBasicMaterial({
+            transparent: true,
+            depthWrite: false,
+            blending: metal ? T.AdditiveBlending : T.NormalBlending,
+          });
+      const mesh = dust
+        ? new T.Sprite(mat)
+        : new T.Mesh(metal ? streak : leaf, mat);
+      mesh.visible = false;
+      group.add(mesh);
+      pool.push({ kind, mesh, v: new V(), life: 0 });
+    }
+  }
+  bank("spark", 140);
+  bank("dust", 42);
+  bank("leaf", 32);
+
+  const leaves = new T.InstancedMesh(
+    leaf,
+    new T.MeshStandardMaterial({ roughness: 0.62, side: T.DoubleSide }),
+    110,
+  );
+  const tmp = new T.Object3D();
+  const seeds = Array.from({ length: 110 }, (_, i) => {
+    leaves.setColorAt(i, new T.Color([0xffb3aa, 0xff5a2c, 0xffdabc][i % 3]));
+    return [Math.random() * 18 - 9, Math.random() * 7, Math.random() * 18 - 9];
+  });
+  leaves.frustumCulled = false;
+  group.add(leaves);
+
+  // Expanding 3D impact shockwave rings
+  for (let i = 0; i < 8; i++) {
+    const mesh = new T.Mesh(
+      new T.RingGeometry(0.86, 1, 64),
+      new T.MeshBasicMaterial({
+        color: new T.Color(3.2, 1.5, 0.55),
+        transparent: true,
+        depthWrite: false,
+        side: T.DoubleSide,
+        blending: T.AdditiveBlending,
+      }),
+    );
+    mesh.visible = false;
+    group.add(mesh);
+    waves.push({ mesh, life: 0 });
+  }
+
+  // 3D Sword-Qi crescent blade arcs (劍氣斬擊波)
+  const arcGeo = new T.RingGeometry(
+    0.62,
+    1.0,
+    42,
+    1,
+    -Math.PI * 0.42,
+    Math.PI * 0.84,
+  );
+  for (let i = 0; i < 8; i++) {
+    const mesh = new T.Mesh(
+      arcGeo,
+      new T.MeshBasicMaterial({
+        color: new T.Color(4.5, 1.8, 0.45),
+        transparent: true,
+        depthWrite: false,
+        side: T.DoubleSide,
+        blending: T.AdditiveBlending,
+      }),
+    );
+    mesh.visible = false;
+    group.add(mesh);
+    arcs.push({ mesh, v: new V(), life: 0, total: 0.28, max: 1.4 });
+  }
+  let arcIdx = 0;
+
+  // Ground scorch/slash decals on the wooden deck
+  const decalGeo = new T.PlaneGeometry(1.35, 0.28);
+  for (let i = 0; i < 12; i++) {
+    const mesh = new T.Mesh(
+      decalGeo,
+      new T.MeshBasicMaterial({
+        map: markMap,
+        color: 0x1a0b09,
+        transparent: true,
+        depthWrite: false,
+      }),
+    );
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.visible = false;
+    group.add(mesh);
+    decals.push({ mesh, life: 0, total: 10 });
+  }
+  let decalIdx = 0;
+
+  let elapsed = 1,
+    weight = 0,
+    sign = 1,
+    ink = 0,
+    dark = 0,
+    t = 0,
+    echoTimer = 0;
+
+  function reset() {
+    group.visible = false;
+    ghost.forEach((g) => g.reset());
+    was.fill(false);
+    last.fill(0);
+    ink = dark = weight = flashLife = echoTimer = 0;
+    flashLight.intensity = 0;
+    shade.style.opacity = 0;
+    rim.intensity = 0.95;
+    otherCue.visible =
+      otherOutline.visible =
+      cue.visible =
+      outline.visible =
+        false;
+    for (const p of [...pool, ...waves, ...arcs, ...decals]) {
+      p.mesh.visible = false;
+      p.life = 0;
+    }
+  }
+
+  function burst(kind, pos, count, palette = "gold", speedBoost = 1) {
+    const dust = kind === "dust",
+      metal = kind === "spark";
+    for (const p of pool) {
+      if (p.kind !== kind || p.life > 0) continue;
+      const m = p.mesh;
+      m.visible = true;
+      m.position.copy(pos);
+      const a = count * 2.399 + Math.random() * 0.6,
+        v =
+          (metal
+            ? 2.4 + Math.random() * 4.4
+            : dust
+              ? 0.65 + Math.random() * 0.8
+              : 1.7 + Math.random() * 1.4) * speedBoost;
+      p.v.set(
+        Math.cos(a) * v,
+        (Math.random() - 0.18) * v + (dust ? 0.25 : 0.7),
+        Math.sin(a) * v,
+      );
+      p.life = p.total =
+        (metal ? 0.28 : dust ? 0.45 : 0.65) * (0.7 + Math.random() * 0.65);
+      if (metal) {
+        if (palette === "cyan")
+          m.material.color.setRGB(
+            1.1 + Math.random() * 1.5,
+            4.6 + Math.random() * 2,
+            7.2,
+          );
+        else if (palette === "crimson")
+          m.material.color.setRGB(7.5, 1.3 + Math.random() * 1.6, 0.32);
+        else m.material.color.setRGB(7.2, 3.2 + Math.random() * 2.4, 0.65);
+      } else if (!dust) {
+        m.material.color.set(palette === "cyan" ? 0xa3ecff : 0xff9a6e);
+      }
+      if (--count === 0) break;
+    }
+  }
+
+  function spawnArc(
+    pos,
+    yaw,
+    pitch,
+    roll,
+    palette,
+    scaleMax = 1.45,
+    speed = 2.4,
+  ) {
+    const a = arcs[arcIdx++ % arcs.length];
+    a.mesh.visible = true;
+    a.mesh.position.copy(pos);
+    a.mesh.rotation.set(pitch, yaw, roll);
+    if (palette === "cyan") a.mesh.material.color.setRGB(1.2, 4.8, 7.6);
+    else if (palette === "crimson")
+      a.mesh.material.color.setRGB(7.6, 1.4, 0.35);
+    else a.mesh.material.color.setRGB(7.4, 4.2, 1.0);
+    a.v.set(Math.sin(yaw) * speed, 0, Math.cos(yaw) * speed);
+    a.life = a.total = 0.27;
+    a.max = scaleMax;
+  }
+
+  function triggerFlash(pos, colorHex, peak = 20, dur = 0.22) {
+    if (settings.noFlash || reduced.matches) return;
+    flashLight.position.copy(pos);
+    flashLight.color.setHex(colorHex);
+    flashPeak = peak;
+    flashLife = flashTotal = dur;
+  }
+
+  function notify(kind, f, b) {
+    if (kind === "release") {
+      dark = 0.54;
+      const pos = new V(f.x, 1.15, f.z);
+      triggerFlash(pos, f.id ? 0x66e8ff : 0xff8a30, 22, 0.32);
+      spawnArc(pos, f.yaw, Math.PI * 0.5, 0, f.id ? "cyan" : "gold", 1.8, 0.5);
+      burst("leaf", pos, 14, f.id ? "cyan" : "crimson", 1.25);
+      if (f.id) ghost[f.renderIndex].show(0.42);
+      return;
+    }
+    if (kind === "swing") {
+      const heavy = !f.id;
+      const finisher = f.style === "finisher" || f.style === "special";
+      // Actual edge samples draw the swing. Keep decorative arcs for confirmed impacts.
+      if (f.id && (f.style === "finisher" || f.style === "special"))
+        ghost[f.renderIndex].show(0.32);
+      return;
+    }
+    if (kind === "miss") return;
+
+    const dodge = kind === "perfectDodge",
+      clash = kind === "clash",
+      parry = kind === "parry",
+      guardBreak = kind === "guardBreak",
+      armorHit = kind === "armorHit",
+      guard = kind === "guard",
+      finisher = kind === "hit" && f.style === "finisher",
+      special = kind === "hit" && f.style === "special";
+
+    if (parry || guardBreak || special) ink = 0.22;
+    if (dodge) ghost[f.renderIndex].show(0.4);
+    const pos = dodge ? new V(f.origin.x, 0.1, f.origin.z) : f.impact.at;
+    const palette =
+      parry || clash || guardBreak || armorHit || special
+        ? "gold"
+        : f.id
+          ? "cyan"
+          : "crimson";
+
+    // Massive HDR spark blast + shockwave petals + ground dust burst
+    burst(
+      dodge ? "leaf" : "spark",
+      pos,
+      dodge
+        ? 16
+        : parry || guardBreak || special
+          ? 44
+          : clash || finisher
+            ? 33
+            : armorHit
+              ? 28
+              : guard
+                ? 16
+                : 12,
+      palette,
+      parry || special || guardBreak ? 1.38 : finisher ? 1.22 : 1.0,
+    );
+
+    if (parry || clash || guardBreak || special || finisher) {
+      burst("leaf", pos, 14, palette, 1.35);
+      burst("dust", new V(pos.x, 0.06, pos.z), 12, palette, 1.45);
+    }
+
+    // Dynamic 3D impact lighting
+    if (!dodge) {
+      const hex =
+        palette === "cyan"
+          ? 0x62ebff
+          : palette === "crimson"
+            ? 0xff5a22
+            : 0xffd56e;
+      triggerFlash(
+        pos,
+        hex,
+        parry || guardBreak || special ? 28 : finisher || clash ? 22 : 13,
+        parry || guardBreak || special ? 0.28 : 0.17,
+      );
+    }
+
+    // Impact shockwave ring (plus secondary ground ring on heavy clashes/slams)
+    const w = waves.find((w) => w.life <= 0) || waves[0];
+    w.mesh.visible = true;
+    w.mesh.position.copy(pos);
+    w.mesh.material.color.setRGB(
+      palette === "cyan" ? 1.2 : 4.2,
+      palette === "cyan" ? 4.4 : palette === "crimson" ? 1.4 : 2.6,
+      palette === "cyan" ? 6.8 : 0.65,
+    );
+    if (dodge) w.mesh.rotation.set(-Math.PI / 2, 0, 0);
+    else w.mesh.quaternion.copy(camera.quaternion);
+    w.life = w.total =
+      special || dodge || guardBreak || parry ? 0.31 : finisher ? 0.24 : 0.17;
+    w.max =
+      special || guardBreak
+        ? 1.25
+        : parry || finisher || clash
+          ? 0.92
+          : dodge
+            ? 0.78
+            : 0.48;
+
+    if (special || guardBreak || parry || finisher) {
+      const gWave = waves.find((x) => x.life <= 0) || waves[1];
+      gWave.mesh.visible = true;
+      gWave.mesh.position.set(pos.x, 0.04, pos.z);
+      gWave.mesh.rotation.set(-Math.PI / 2, 0, 0);
+      gWave.mesh.material.color.setRGB(4.5, 2.2, 0.75);
+      gWave.life = gWave.total = 0.34;
+      gWave.max = special || guardBreak ? 1.85 : 1.35;
+    }
+
+    if (
+      (kind === "hit" && (special || finisher || !f.id)) ||
+      clash ||
+      guardBreak
+    ) {
+      const d = decals[decalIdx++ % decals.length];
+      d.mesh.visible = true;
+      d.mesh.position.set(pos.x, 0.009 + (decalIdx % 6) * 0.0005, pos.z);
+      d.mesh.rotation.z = (f.yaw || 0) + (Math.random() - 0.5) * 0.7;
+      d.mesh.scale.setScalar(
+        special || guardBreak ? 1.48 : finisher ? 1.25 : 0.98,
+      );
+      d.life = d.total = 10;
+    }
+
+    weight =
+      parry || special || guardBreak
+        ? 1.15
+        : clash || finisher
+          ? 0.95
+          : armorHit
+            ? 0.52
+            : guard
+              ? 0.28
+              : dodge
+                ? 0.38
+                : f.id
+                  ? 0.52
+                  : 0.82;
+    elapsed = 0;
+    sign = f.slot ? -1 : 1;
+  }
+
+  const up = new V(0, 1, 0),
+    dir = new V();
+  function step(dt, sim, enemy, localPlayer) {
+    group.visible = true;
+    elapsed += dt;
+    t += sim;
+    dark = Math.max(0, dark - dt);
+    ink = Math.max(0, ink - dt);
+    if (flashLife > 0) {
+      flashLife = Math.max(0, flashLife - dt);
+      const fk = flashLife / flashTotal;
+      flashLight.intensity = flashPeak * fk * fk;
+    } else {
+      flashLight.intensity = 0;
+    }
+
+    const bloom = sat(dark / 0.25) * sat((0.54 - dark) / 0.065);
+    rim.intensity = 0.95 + 3.4 * bloom;
+    shade.style.opacity = settings.noFlash
+      ? 0
+      : (ink / 0.22) * (reduced.matches ? 0.3 : 0.92);
+    ghost.forEach((g) => g.tick(dt));
+
+    showCue(cue, outline, enemy);
+    showCue(otherCue, otherOutline, localPlayer);
+    function showCue(cue, outline, enemy) {
+      cue.visible = enemy?.action === "attack" && enemy.cued && !enemy.swung;
+      outline.visible = cue.visible;
+      if (cue.visible) {
+        const opponent = actors[enemy.renderIndex];
+        cue.position.copy(point(opponent.grips[1]));
+        outline.position.copy(cue.position);
+        outline.quaternion.copy(camera.quaternion);
+      }
+    }
+    seeds.forEach(([x, y, z], i) => {
+      tmp.position.set(
+        ((x + 9 + t * 0.82) % 18) - 9,
+        (y + 700 - t * (0.48 + (i % 4) * 0.13)) % 7,
+        z + Math.sin(t * 1.5 + i) * 0.65,
+      );
+      tmp.rotation.set(t * 3 + i, t * 1.6 + i, t + i);
+      tmp.scale.set(0.044, 0.006, 0.022);
+      if (weather === 1) {
+        tmp.position.y = (y + 700 - ((t * 9) % 7)) % 7;
+        tmp.rotation.set(0, 0, 0.13);
+        tmp.scale.set(0.003, 0.14, 0.003);
+      }
+      if (weather === 2) tmp.scale.setScalar(0.017);
+      if (weather === 3 || weather === 5) {
+        tmp.position.y = (y + t * (weather === 3 ? 0.27 : 1.2)) % 7;
+        tmp.scale.setScalar(weather === 3 ? 0.015 : 0.021);
+      }
+      tmp.updateMatrix();
+      leaves.setMatrixAt(i, tmp.matrix);
+    });
+    leaves.instanceMatrix.needsUpdate = true;
+
+    for (const p of pool) {
+      if (p.life <= 0) continue;
+      const m = p.mesh,
+        metal = p.kind === "spark",
+        dust = p.kind === "dust";
+      p.life -= dt;
+      m.visible = p.life > 0;
+      const fade = sat(p.life / p.total);
+      p.v.y -= dt * (metal ? 11.5 : dust ? 0.45 : 3);
+      m.position.addScaledVector(p.v, dt);
+      if (
+        m.position.y < 0.016 &&
+        Math.hypot(m.position.x, m.position.z) < 6.45
+      ) {
+        m.position.y = 0.016;
+        p.v.y = Math.abs(p.v.y) * 0.44;
+        p.v.x *= 0.74;
+        p.v.z *= 0.74;
+      }
+      m.material.opacity = fade * (dust ? 0.3 : 0.96);
+      if (metal) {
+        m.quaternion.setFromUnitVectors(up, dir.copy(p.v).normalize());
+        m.scale.set(0.009, 0.024 + p.v.length() * 0.024, 0.009);
+      } else if (dust) m.scale.setScalar(0.16 + 0.46 * (1 - fade));
+      else {
+        m.rotation.x += dt * 7;
+        m.rotation.z += dt * 5;
+        m.scale.set(0.045, 0.009, 0.028);
+      }
+    }
+
+    for (const w of waves) {
+      if (w.life <= 0) continue;
+      w.life -= dt;
+      w.mesh.visible = w.life > 0;
+      const k = sat(w.life / w.total);
+      w.mesh.material.opacity = k * k * 0.76;
+      w.mesh.scale.setScalar(0.05 + Math.sqrt(1 - k) * w.max);
+    }
+
+    for (const a of arcs) {
+      if (a.life <= 0) continue;
+      a.life -= dt;
+      a.mesh.visible = a.life > 0;
+      const k = sat(a.life / a.total);
+      a.mesh.position.addScaledVector(a.v, dt * k);
+      a.mesh.material.opacity = k * k * 0.88;
+      a.mesh.scale.setScalar(0.35 + Math.sqrt(1 - k) * a.max);
+    }
+
+    for (const d of decals) {
+      if (d.life <= 0) continue;
+      d.life -= dt;
+      d.mesh.visible = d.life > 0;
+      const age = d.total - d.life;
+      const glow = Math.max(0, 1 - age / 0.85);
+      d.mesh.material.color.setRGB(
+        0.09 + glow * 3.8,
+        0.04 + glow * 1.15,
+        0.04 + glow * 0.26,
+      );
+      d.mesh.material.opacity = Math.min(1, d.life / 2.2) * (0.55 + glow * 0.4);
+    }
+
+    const shake =
+      reduced.matches || settings.steady
+        ? 0
+        : weight * Math.exp(-13 * elapsed) * 0.026 * settings.shake;
+    return {
+      x: sign * shake * Math.cos(86 * elapsed),
+      y: shake * 0.48 * Math.sin(105 * elapsed),
+      dim: 1 - 0.56 * bloom,
+      punch:
+        reduced.matches || settings.steady
+          ? 0
+          : settings.zoom *
+            weight *
+            (1 - Math.exp(-elapsed * 65)) *
+            Math.exp(-elapsed * 7.2),
+    };
+  }
+
+  function beforePose(f, dt) {
+    if (!dt) return;
+    if (f.action === "dodge") {
+      if (!was[f.renderIndex]) {
+        ghost[f.renderIndex].capture();
+        if (f.id) ghost[f.renderIndex].show(0.24);
+      }
+      echoTimer += dt;
+      if (f.id && echoTimer > 0.085) {
+        echoTimer = 0;
+        ghost[f.renderIndex].show(0.22);
+      }
+    }
+    was[f.renderIndex] = f.action === "dodge";
+  }
+
+  function ground(f, dt) {
+    if (!dt || !f.landed || last[f.renderIndex] === f.landed) return;
+    last[f.renderIndex] = f.landed;
+    burst(
+      "dust",
+      point(actors[f.renderIndex].arms[f.lastFoot].foot),
+      f.id ? 5 : 8,
+    );
+  }
+  function season(id) {
+    weather = id;
+    const colors = [
+      [0xffddc5, 0xf59583],
+      [0xa7d4e2, 0x81a6d6],
+      [0xffffff, 0xe4f4ff],
+      [0xffcf68, 0xfeeb99],
+      [0xe62b08, 0xffab19],
+      [0xff5a08, 0xffb00a],
+    ][id];
+    seeds.forEach((_, i) =>
+      leaves.setColorAt(
+        i,
+        new T.Color(colors[i % 2]).multiplyScalar(id === 5 ? 2.8 : 1),
+      ),
+    );
+    leaves.instanceColor.needsUpdate = true;
+  }
+  return {
+    register: (a) => ghost.push(echoPool(scene, a, 3)),
+    reset,
+    notify,
+    step,
+    beforePose,
+    ground,
+    season,
+  };
+}

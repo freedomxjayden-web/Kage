@@ -1,0 +1,1252 @@
+import { installMobile } from "./mobile.js";
+import { roster, fields, chapters, drills } from "./roster.js";
+import {
+  prefs,
+  config,
+  plan,
+  menuControls,
+  records,
+  save,
+  Tape,
+  trials,
+} from "./session.js";
+import { setupOptions } from "./controls.js";
+import { phase, armor } from "./collision.js";
+import { director } from "./camera.js";
+import { createAudio } from "./audio.js";
+import { pipeline } from "./vista.js";
+import { effects } from "./effects.js";
+import { installPanel, freezeTime, settings } from "./tuning.js";
+import { phases } from "./motion.js";
+import { stage, trail } from "./stage.js";
+import { startDrillAttack } from "./session.js";
+import { Duel, weapons, maxHP } from "./duel.js";
+import * as T from "three";
+import { warrior } from "./models.js";
+import { landscape } from "./landscape.js";
+const $ = (id) => document.getElementById(id),
+  heroes = weapons.map((w) => w.name);
+const scene = new T.Scene(),
+  camera = new T.PerspectiveCamera(35, 1, 0.045, 168);
+const renderer = new T.WebGLRenderer({
+  antialias: true,
+  alpha: true,
+  canvas: $("world"),
+});
+const optics = pipeline(renderer, scene, camera),
+  cameraRig = director(camera);
+let dim = 1;
+const lights = new T.HemisphereLight(0xffefe1, 0xe4989f, 0.85);
+scene.add(lights);
+function light(x, y, z, c, i) {
+  let l = new T.DirectionalLight(c, i);
+  l.position.set(x, y, z);
+  scene.add(l);
+  return l;
+}
+light(-4, 6, 3, 0xffdfb3, 1.82);
+light(3, 3, -4, 0xff8c48, 1.95);
+light(5, 1, 1, 0xb7ceff, 0.74);
+const rim = light(-2.6, 2.9, -4, 0xb5e5ff, 0.85);
+const cast = roster.map((r) => warrior(scene, !r.frame, false, r.hero));
+const syncMenu = menuControls(() => pick(selected));
+const names = {
+  cut: "斬擊",
+  thrust: "突刺",
+  sweep: "橫掃",
+  retreat: "退斬",
+  follow: "連斬",
+  finisher: "終結斬",
+  special: "反擊",
+};
+let contract,
+  tape,
+  record = [],
+  playhead = -1,
+  replaySpeed = 0.5,
+  playing = false,
+  wave = 0,
+  carry = maxHP,
+  retry = 0,
+  coach = "",
+  pending2 = null,
+  challenge = false,
+  done = false,
+  summary = "",
+  attempt = 0,
+  streak = 0;
+const isTraining = () => config.mode === 1;
+const isLocal = () => config.mode === 5;
+const choices = $("choices");
+const glyphs = ["#heavy", "#sword"];
+const emblems = [
+  "M7 8L25 15 44 43 38 49 13 23ZM56 8L40 14 21 44 28 49 53 22ZM15 42L20 37 28 45 13 60 8 55 19 44ZM38 45L46 37 50 41 45 45 56 56 51 61Z",
+  "M54 3L47 25 41 23 9 57 6 54 38 20 34 16ZM33 12L51 30 48 33 30 15Z",
+  "M53 2Q62 28 39 37L33 31Q50 18 53 2ZM6 56L34 27 39 32 11 61ZM26 27L41 41 44 38 29 24Z",
+  "M5 49Q41 35 59 6Q49 36 10 55ZM25 32L34 47 30 49 21 34ZM6 54L18 49 20 54 7 60Z",
+];
+for (const r of roster) {
+  const b = document.createElement("button");
+  b.id = ["oni", "wind", "crow", "crane", "mountain", "void"][r.hero];
+  b.className = "tile";
+  b.innerHTML =
+    (r.hero < 2
+      ? '<svg><use href="' + glyphs[r.hero] + '"/></svg>'
+      : '<svg viewBox="0 0 64 64"><path d="' +
+        emblems[r.hero - 2] +
+        '"/></svg>') +
+    "<div>" +
+    r.name +
+    "<small>" +
+    r.weapon +
+    "</small></div>";
+  b.onclick = () => pick(r.hero);
+  choices.append(b);
+}
+
+const fx = effects(scene, cast, camera, rim);
+const sfx = createAudio();
+const toggleTune = installPanel();
+let poseTime = 0,
+  pending = null;
+let selected = 0,
+  menu = true,
+  aspect = 1,
+  height = 1,
+  time = 0,
+  last = performance.now(),
+  transition = 0;
+function size() {
+  aspect = innerWidth / innerHeight;
+  renderer.setPixelRatio(
+    Math.min(
+      devicePixelRatio,
+      [1, 1.5, 2][prefs.quality],
+      [1050, 1680, 2160][prefs.quality] / Math.max(innerWidth, innerHeight),
+    ),
+  );
+  renderer.setSize(innerWidth, innerHeight);
+  if (menu) landscape($("sky"));
+  optics.resize();
+  $("dust").width = innerWidth;
+  $("dust").height = innerHeight;
+}
+function frame(y) {
+  camera.aspect = aspect;
+  camera.fov = (2 * Math.atan(height / 24) * 180) / Math.PI;
+  camera.position.set(0, y, 12);
+  camera.lookAt(0, y, 0);
+  camera.updateProjectionMatrix();
+}
+function pick(i) {
+  if (selected !== i) sfx.tone(610, 335, 0.24, 0.095);
+  selected = i;
+  transition = 0.38;
+  $("hero").textContent = heroes[i];
+  $("school").textContent = roster[i].school;
+  $("trait").textContent = roster[i].tip;
+  syncMenu(i);
+  const stats = roster[i].stats;
+  $("stats").innerHTML = ["傷害", "移速", "閃避", "格擋"]
+    .map(
+      (s, j) =>
+        "<div>" +
+        s +
+        '<span aria-label="' +
+        stats[j] +
+        '/5">' +
+        Array.from(
+          { length: 5 },
+          (_, k) => '<i class="' + (k < stats[j] ? "lit" : "") + '"></i>',
+        ).join("") +
+        "</span></div>",
+    )
+    .join("");
+  Array.from(choices.children).forEach((b, j) =>
+    b.setAttribute("aria-pressed", i === j),
+  );
+}
+
+function display(dt) {
+  let small = aspect <= 1;
+  height = small
+    ? Math.max(2.69, 1.39 / aspect)
+    : Math.max(1.625, 1.81 / aspect);
+  const top =
+    1.96 +
+    (settings["size" + roster[selected].frame] - 1) * 1.7 +
+    (settings["legs" + roster[selected].frame] - 1) * 0.853;
+  frame(top - height * (small ? 0.384 : 0.39));
+  transition = Math.max(0, transition - dt);
+  cast.forEach(({ root, pose }, i) => {
+    root.visible = i === selected;
+    if (!root.visible) return;
+    root.rotation.y =
+      -0.64 + 0.042 * Math.sin(time * 0.74) + transition ** 2 * 2;
+    const shiftX = small ? 0.104 : aspect < 1.5 ? 0.228 : 0.177;
+    root.position.set(shiftX * aspect * height, 0, 0);
+    pose(time, {}, true);
+  });
+}
+const sparks = Array.from({ length: 86 }, () => [
+  Math.random(),
+  Math.random(),
+  Math.random(),
+]);
+function embers() {
+  const c = $("dust").getContext("2d"),
+    w = innerWidth,
+    h = innerHeight;
+  c.clearRect(0, 0, w, h);
+  sparks.forEach(([x, y, q]) => {
+    const u = ((x + time * (0.024 + q * 0.042)) % 1) * w,
+      v =
+        ((y + 99 - time * (0.018 + q * 0.067)) % 1) * h +
+        16 * Math.sin(time * 1.4 + x * 64);
+    c.fillStyle =
+      "rgba(255," +
+      (q > 0.76 ? 66 : 144) +
+      ",40," +
+      (0.3 + 0.35 * Math.sin(time * 2 + y * 66)) +
+      ")";
+    c.beginPath();
+    c.ellipse(
+      u,
+      v,
+      1 + q * q * q * 7,
+      0.6 + q,
+      Math.sin(time * 2 + 73 * y) * 0.53 - 0.48,
+      0,
+      6.29,
+    );
+    c.fill();
+  });
+}
+const intervals = [];
+const mobile = installMobile(() => {
+  clearInput();
+  pending = pending2 = null;
+  acc = 0;
+});
+function loop(now) {
+  if (!menu && !paused && playhead < 0 && $("tune").hidden && now > last) {
+    intervals.push(now - last);
+    if (intervals.length > 180) intervals.shift();
+  }
+  const dt = Math.max(0, Math.min(0.075, (now - last) / 1000));
+  last = now;
+  time += dt;
+  if (!menu && !options.open) pollPad();
+  if (menu) display(dt);
+  else if (playhead >= 0) replay(dt);
+  else if (!options.open) play(dt);
+  sfx.updateAmbient(
+    !menu && !duel?.ended,
+    paused ||
+      mobile.blocked ||
+      options.open ||
+      playhead >= 0 ||
+      !$("tune").hidden,
+    slow,
+    time,
+    duel?.players,
+    dt,
+    panOf,
+  );
+  optics.draw(
+    menu,
+    paused || mobile.blocked || options.open || !$("tune").hidden ? 0 : dt,
+    dim,
+    prefs.quality === 0,
+  );
+  if (menu) embers();
+  if (!$("tune").hidden) {
+    const f = duel?.p;
+    $("spatial").hidden = menu;
+    if (!menu) {
+      const gap = Math.hypot(f.x - duel.e.x, f.z - duel.e.z);
+      const yaw =
+        Math.round(((((f.yaw * 180) / Math.PI) % 360) + 360) % 360) % 360;
+      const sorted = [...intervals].sort((a, b) => a - b);
+      const stats = sorted.length
+        ? Math.round(
+            (1000 * sorted.length) / sorted.reduce((a, b) => a + b, 0),
+          ) +
+          " FPS　P95 " +
+          sorted[Math.ceil(sorted.length * 0.95) - 1].toFixed(1) +
+          " ms"
+        : "";
+      $("spatial").textContent =
+        `X ${f.x.toFixed(2)}　Z ${f.z.toFixed(2)}　朝向 ${yaw}°
+相距 ${gap.toFixed(2)} m　上次接觸 ${f.impact?.part || "—"}
+${stats}`;
+    }
+    $("phase").textContent = menu
+      ? "選角預覽"
+      : paused
+        ? "暫停"
+        : stop > 0
+          ? "定格 " + Math.round(stop * 1000) + " ms"
+          : (phases(f, !f.id).phase ||
+              {
+                block: "格擋",
+                idle: "待機",
+                dodge: "閃避",
+                hurt: "受創",
+                dead: "倒地",
+              }[f.action]) + (f.queued ? " · 已緩衝" : "");
+  }
+  requestAnimationFrame(loop);
+}
+size();
+pick(0);
+window.addEventListener("resize", size);
+requestAnimationFrame(loop);
+
+const { set, frame: rails, choose } = stage(scene, optics.dome),
+  trails = cast.map(makeTrail);
+function makeTrail(a) {
+  const main = trail(scene, a),
+    off = a.second ? trail(scene, { ...a.second, id: 1 }) : null;
+  return (f, dt) => {
+    main(f, dt);
+    off?.(f, dt);
+  };
+}
+const mirrors = new Map();
+function mirrorActor(hero) {
+  if (!mirrors.has(hero)) {
+    const a = warrior(scene, !roster[hero].frame, false, hero, true);
+    mirrors.set(hero, cast.length);
+    cast.push(a);
+    trails.push(makeTrail(a));
+    fx.register(a);
+  }
+  return mirrors.get(hero);
+}
+let duel,
+  paused = false,
+  ready = 0,
+  over = 0,
+  acc = 0,
+  stop = 0,
+  slow = 0,
+  info = 0,
+  dialog = "",
+  roundNo = 1,
+  wins = [0, 0],
+  totalHits = 0,
+  totalParries = 0;
+document.addEventListener("pointerdown", sfx.unlock);
+$("audio").onclick = () => {
+  const on = sfx.toggle();
+  $("audio").classList.toggle("off", !on);
+  $("audio").setAttribute("aria-label", on ? "關閉音效" : "開啟音效");
+};
+function message(text, sec = 0.64) {
+  delete $("feedback").dataset.side;
+  $("feedback").textContent = text;
+  info = sec;
+}
+function panOf(f) {
+  if (!f) return 0;
+  const p = new T.Vector3(f.x || 0, 1, f.z || 0).project(camera);
+  return Math.max(-0.8, Math.min(0.8, p.x * 0.75));
+}
+function feedback(kind, f, b, damage) {
+  const isPlayer = f === duel.p;
+  if (
+    mobile?.touch &&
+    prefs.haptics &&
+    playhead < 0 &&
+    ["hit", "parry", "perfectDodge", "guardBreak", "guard"].includes(kind)
+  ) {
+    navigator.vibrate?.(
+      kind === "hit" ? (f.id ? 12 : 22) : kind === "guard" ? 7 : 28,
+    );
+  }
+  if (isTraining()) trainEvent(kind, f, b);
+  if (
+    config.mode === 2 &&
+    config.stage === 3 &&
+    kind === "hit" &&
+    isPlayer &&
+    f.style === "special" &&
+    ["parry", "dodge"].includes(f.counterSource)
+  ) {
+    challenge = true;
+  }
+  const pan = panOf(b || f);
+  cameraRig.event(kind, f, b);
+  if (kind === "feint") {
+    if (isPlayer) message("變招", 0.36);
+    sfx.combat(kind, f, b, panOf(f));
+    return;
+  }
+  if (kind === "release") {
+    fx.notify(kind, f, b);
+    sfx.combat(kind, f, b, panOf(f));
+    return;
+  }
+  if (kind === "cue") {
+    if (!isPlayer || isLocal()) sfx.combat(kind, f, b, panOf(f));
+    return;
+  }
+  if (kind === "swing") {
+    fx.notify(kind, f, b);
+    sfx.combat(kind, f, b, panOf(f));
+    return;
+  }
+  if (kind === "end") {
+    if (
+      config.mode === 2 &&
+      ((config.stage === 2 && duel.clock <= 0) ||
+        (config.stage === 3 && !challenge))
+    )
+      duel.result = -1;
+    if (isTraining() && config.stage < 3) duel.result = challenge ? 1 : -1;
+    const { p, e } = duel;
+    const loser = duel.result === 1 ? e : p;
+    const h = loser.lastHit;
+    const reason =
+      config.mode === 2 && config.stage === 3 && !challenge
+        ? "未完成完美防守反擊"
+        : duel.clock <= 0
+          ? "時間到"
+          : h
+            ? (h.rear ? "背後" : h.phase) +
+              "遭" +
+              names[h.move] +
+              "擊中" +
+              h.part
+            : "";
+    record.push({
+      result: duel.result,
+      shots: p.attacks,
+      hits: p.hits,
+      blocks: p.blocks,
+      parries: p.parries,
+      breaks: p.breaks,
+      combo: p.maxCombo,
+      reason,
+    });
+    totalHits += duel.p.hits;
+    totalParries += duel.p.parries;
+    if (duel.result > 0) wins[0]++;
+    else if (duel.result < 0) wins[1]++;
+    over = 1.48;
+    return;
+  }
+  const perfect = kind === "parry" || kind === "perfectDodge";
+  if (perfect) {
+    message(
+      (isPlayer ? "" : isLocal() ? "二人・" : "對手・") +
+        (kind === "parry" ? "完美格擋" : "完美閃避"),
+      1.02,
+    );
+    slow = 0.52;
+  } else if (kind === "guardBreak") {
+    message((isPlayer ? "" : isLocal() ? "二人・" : "對手・") + "破防！", 0.96);
+    slow = 0.38;
+  } else if (kind === "armorHit") {
+    message((isPlayer ? "對手・" : "") + "霸體硬抗  −" + damage, 0.68);
+  } else if (kind === "hit") {
+    const attackName = {
+      follow: "連斬",
+      finisher: f.w.finisher,
+      special: f.w.special,
+      sweep: "橫掃",
+      retreat: "退斬",
+      cut: "斬擊",
+      thrust: "突刺",
+    };
+    const tag = b.counter
+      ? " · 破綻斬"
+      : b.hitPart === "頭部"
+        ? " · 要害"
+        : f.contactZone === "背擊"
+          ? " · 背擊"
+          : f.draw
+            ? " · 拔刀"
+            : "";
+    const comboTag = f.combo >= 2 ? `  ${f.combo} 連擊！` : "";
+    message(
+      (isPlayer ? "" : isLocal() ? "二人・" : "對手・") +
+        attackName[f.style] +
+        tag +
+        "  −" +
+        damage +
+        comboTag,
+      f.style === "finisher" || f.style === "special" ? 0.92 : 0.68,
+    );
+    if (f.style === "finisher" || f.style === "special") slow = 0.24;
+    else $("feedback").dataset.side = b.slot;
+  } else
+    message(
+      kind === "clash" ? "拼刀" : kind === "guard" ? "格擋" : "閃避",
+      0.48,
+    );
+  if (kind === "miss") {
+    sfx.combat(kind, f, b, pan);
+    return;
+  }
+  stop = Math.max(stop, freezeTime(kind, f));
+  fx.notify(kind, f, b);
+  sfx.combat(kind, f, b, pan);
+}
+const bars = Array.from(document.querySelectorAll(".bar")),
+  keys = new Set(),
+  buttons = Array.from(document.querySelectorAll("[data-act]"));
+const options = setupOptions(size, buttons);
+let axis = [0, 0],
+  padAxes = [0, 0],
+  padButtons = [],
+  pointer = null;
+function move() {
+  const key = (...codes) => +codes.some((code) => keys.has(code));
+  return [
+    cameraRig.side *
+      (axis[0] ||
+        padAxes[0] ||
+        key("KeyD", isLocal() ? "" : "ArrowRight") -
+          key("KeyA", isLocal() ? "" : "ArrowLeft")),
+    cameraRig.side *
+      (axis[1] ||
+        padAxes[1] ||
+        key("KeyS", isLocal() ? "" : "ArrowDown") -
+          key("KeyW", isLocal() ? "" : "ArrowUp")),
+  ];
+}
+function move2() {
+  return [
+    cameraRig.side * (+keys.has("ArrowLeft") - keys.has("ArrowRight")),
+    cameraRig.side * (+keys.has("ArrowUp") - keys.has("ArrowDown")),
+  ];
+}
+function pollPad() {
+  const gamepad = navigator.getGamepads?.()?.[0];
+  if (!gamepad) {
+    padButtons = [];
+    padAxes = [0, 0];
+    return;
+  }
+  padAxes = [0, 1].map((i) =>
+    Math.abs(gamepad.axes[i]) > 0.22 ? gamepad.axes[i] : 0,
+  );
+  for (const [i, b] of [4, 1, 0, 9].entries()) {
+    const pressed = gamepad.buttons[b]?.pressed;
+    if (pressed && !padButtons[i]) {
+      if (i === 3 && playhead < 0 && !duel.ended) {
+        if (paused) closePanel();
+        else panel("pause");
+      } else if (i < 3) {
+        action(buttons[i]);
+        buttons[i].classList.remove("pressed");
+      }
+    }
+    padButtons[i] = pressed;
+  }
+}
+function resetStick() {
+  pointer = null;
+  axis = [0, 0];
+  $("stick").firstChild.style.transform = "";
+}
+function clearInput() {
+  keys.clear();
+  pending = pending2 = null;
+  resetStick();
+  buttons.forEach((b) => b.classList.remove("pressed", "buffered"));
+}
+function action(b) {
+  if (locked()) return;
+  b.classList.add("pressed");
+  if (stop > 0) pending = [b.dataset.act, ...move()];
+  else {
+    const state = duel.input(b.dataset.act, ...move());
+    b.classList.toggle("buffered", state === "buffered");
+    if (state === "buffered")
+      setTimeout(() => b.classList.remove("buffered"), 200);
+  }
+}
+for (let b of buttons) {
+  b.onpointerdown = (e) => {
+    e.preventDefault();
+    b.setPointerCapture(e.pointerId);
+    action(b);
+  };
+  b.onlostpointercapture = () => b.classList.remove("pressed");
+  b.onclick = (e) => {
+    if (e.detail === 0) {
+      action(b);
+      b.classList.remove("pressed");
+    }
+  };
+}
+const joystick = $("stick");
+function steer(e) {
+  if (e.pointerId !== pointer) return;
+  let r = joystick.getBoundingClientRect(),
+    x = e.clientX - r.left - r.width / 2,
+    z = e.clientY - r.top - r.height / 2,
+    d = Math.max(r.width * 0.34, Math.hypot(x, z));
+  const raw = Math.min(1, Math.hypot(x, z) / d);
+  const strength = raw < 0.105 ? 0 : Math.pow((raw - 0.105) / 0.895, 0.82);
+  const length = Math.hypot(x, z) || 1;
+  axis = [(x / length) * strength, (z / length) * strength];
+  joystick.firstChild.style.transform =
+    "translate(" +
+    (x / d) * r.width * 0.29 +
+    "px," +
+    (z / d) * r.width * 0.29 +
+    "px)";
+}
+joystick.onpointerdown = (e) => {
+  if (pointer !== null || locked()) return;
+  pointer = e.pointerId;
+  joystick.setPointerCapture(pointer);
+  steer(e);
+};
+joystick.onpointermove = steer;
+joystick.onlostpointercapture = (e) => {
+  if (e.pointerId === pointer) resetStick();
+};
+const mapping2 = ["Digit3", "Digit2", "Digit1"];
+function locked() {
+  return (
+    menu ||
+    mobile.blocked ||
+    ready > 0.25 ||
+    paused ||
+    options.open ||
+    playhead >= 0 ||
+    !$("tune").hidden ||
+    duel.ended
+  );
+}
+document.addEventListener("pointerdown", () =>
+  document.body.classList.remove("clean"),
+);
+$("toggleTune").addEventListener("click", clearInput);
+options.addEventListener("close", clearInput);
+window.onkeydown = (e) => {
+  if (e.repeat || options.open) return;
+  if (playhead >= 0) {
+    if (e.code === "Escape") exitReplay();
+    return;
+  }
+  if (menu && e.target.tagName === "SELECT") return;
+  if (e.code === "F2" && !dialog) {
+    e.preventDefault();
+    clearInput();
+    toggleTune();
+    return;
+  }
+  if (e.code === "Escape" && !$("tune").hidden) {
+    clearInput();
+    toggleTune();
+    return;
+  }
+  if (
+    e.target.closest?.("#tune") &&
+    [
+      "ArrowLeft",
+      "ArrowRight",
+      "ArrowUp",
+      "ArrowDown",
+      "Enter",
+      "Space",
+    ].includes(e.code)
+  )
+    return;
+  if (!$("tune").hidden) return;
+  sfx.unlock();
+  if (e.code === "Escape") {
+    if (dialog === "intro") beginFight();
+    else if (dialog && dialog !== "end") closePanel();
+    else if (!menu && !duel.ended) panel("pause");
+    return;
+  }
+  if (dialog) return;
+  if (menu) {
+    if (e.code === "ArrowLeft" || e.code === "ArrowRight")
+      pick((selected + (e.code === "ArrowLeft" ? 5 : 1)) % 6);
+    if (
+      e.code === "Enter" &&
+      (document.activeElement.tagName !== "BUTTON" ||
+        document.activeElement.classList.contains("tile"))
+    ) {
+      e.preventDefault();
+      start();
+    }
+    return;
+  }
+  keys.add(e.code);
+  if (prefs.keys.includes(e.code)) {
+    document.body.classList.add("clean");
+    action(buttons[prefs.keys.indexOf(e.code)]);
+  }
+  const alt = e.code.replace("Numpad", "Digit");
+  if (isLocal() && mapping2.includes(alt) && !locked()) {
+    const cmd = [
+      buttons[mapping2.indexOf(alt)].dataset.act,
+      ...move2(),
+      duel.e,
+    ];
+    if (stop > 0) pending2 = cmd;
+    else duel.input(...cmd);
+  }
+};
+window.onkeyup = (e) => {
+  keys.delete(e.code);
+  buttons[prefs.keys.indexOf(e.code)]?.classList.remove("pressed");
+};
+window.onblur = () => {
+  clearInput();
+  if (!menu && !paused && !duel.ended && playhead < 0 && !options.open)
+    panel("pause");
+};
+function closePanel() {
+  dialog = "";
+  paused = false;
+  $("veil").hidden = true;
+  document.activeElement?.blur();
+  clearInput();
+}
+function panel(type) {
+  paused = true;
+  dialog = type;
+  clearInput();
+  $("veil").hidden = false;
+  $("veil").querySelector("article").scrollTop = 0;
+  $("review").hidden = type !== "end" || !tape?.frames.length;
+  const help = type === "help",
+    end = type === "end";
+  $("veil").querySelector("h2").textContent = help
+    ? "決鬥指南"
+    : end
+      ? wins[0] > wins[1]
+        ? "勝利"
+        : wins[0] < wins[1]
+          ? "落敗"
+          : "平手"
+      : "暫停";
+  $("content").innerHTML = help ? guide() : end ? summary : pauseText();
+  $("primary").textContent = help
+    ? "明白"
+    : end
+      ? done
+        ? "下一關"
+        : "再戰一局"
+      : "繼續決鬥";
+  $("back").hidden = menu;
+  $("primary").onclick = end
+    ? () => {
+        if (done) config.stage++;
+        syncMenu(selected);
+        start();
+      }
+    : closePanel;
+}
+$("help").onclick = () => panel("help");
+$("pause").onclick = () => panel("pause");
+function swap(home) {
+  closePanel();
+  menu = home;
+  mobile.battle(!home);
+  intervals.length = 0;
+  $("menu").hidden = !home;
+  $("arena").hidden = home;
+  set.visible = !home;
+  $("help").hidden = !home;
+  $("pause").hidden = home;
+  fx.reset();
+  pending = pending2 = null;
+  $("options").hidden = !home;
+  $("lesson").textContent = "";
+  $("chain").textContent = "";
+  poseTime = 0;
+  trails.forEach((t) => t(null));
+  $("sky").hidden = $("dust").hidden = !home;
+  if (home) {
+    landscape($("sky"));
+    optics.season(0);
+    lights.intensity = 0.85;
+  }
+  cameraRig.reset();
+  dim = 1;
+  $("vignette")?.classList.remove("danger");
+}
+$("back").onclick = () => {
+  swap(true);
+  pick(selected);
+};
+$("fight").onclick = start;
+function startRound() {
+  fx.reset();
+  trails.forEach((t) => t(null));
+  cameraRig.reset();
+  dim = 1;
+  contract = plan(selected, wave);
+  const { place, rival, level } = contract;
+  choose(place);
+  optics.season(place);
+  fx.season(place);
+  lights.intensity = [0.85, 0.58, 1.1, 0.42, 0.94, 0.64][place];
+
+  duel = new Duel(selected, feedback, Math.random, rival, level);
+  if (selected === rival) duel.e.renderIndex = mirrorActor(rival);
+  cast.forEach(
+    (a, i) => (a.root.visible = i === selected || i === duel.e.renderIndex),
+  );
+  tape = new Tape();
+  pending = pending2 = null;
+  retry = 0;
+  coach = "";
+  challenge = false;
+  info = 0;
+  $("feedback").textContent = "";
+  clearInput();
+  if (config.mode === 2) {
+    if (config.stage === 0) duel.p.hp = duel.e.hp = 1;
+    if (config.stage === 1) duel.p.hp = 45;
+    if (config.stage === 2) duel.clock = 30;
+  }
+  if (config.mode === 4) duel.p.hp = carry;
+  if (isTraining()) {
+    const gap = [2.72, 1.76, 1.96, 2.1][config.stage];
+    duel.p.x = -gap / 2;
+    duel.e.x = gap / 2;
+  }
+  bars[0].querySelector("span").textContent = isLocal() ? "一人" : "玩家";
+  bars[1].querySelector("span").textContent = isLocal()
+    ? "二人"
+    : isTraining()
+      ? "師範"
+      : "電腦";
+  bars.forEach(
+    (bar) =>
+      (bar.querySelector(".seals").hidden = ![0, 5].includes(config.mode)),
+  );
+
+  acc = stop = slow = over = info = 0;
+  ready = 1.25;
+  bars.forEach(
+    (bar, i) =>
+      (bar.querySelector("strong").textContent = duel.players[i].w.name),
+  );
+  sfx.resetSteps();
+  sfx.gong();
+}
+function start() {
+  if (mobile.touch) void mobile.enter();
+  wave = 0;
+  carry = maxHP;
+  record = [];
+  done = false;
+  attempt = streak = 0;
+  swap(false);
+  roundNo = 1;
+  wins = [0, 0];
+  totalHits = 0;
+  totalParries = 0;
+  startRound();
+  if (config.mode !== 0 && config.mode !== 4) intro();
+}
+function hud(game = duel) {
+  bars.forEach((bar, i) => {
+    const f = game.players[i];
+    const hp = bar.querySelector(".health");
+    if (hp.getAttribute("aria-valuenow") !== String(f.hp)) {
+      hp.setAttribute("aria-valuenow", f.hp);
+      hp.querySelector("i").style.width = hp.querySelector("b").style.width =
+        (f.hp * 100) / maxHP + "%";
+    }
+    const poise = bar.querySelector(".poise");
+    if (poise) {
+      poise.firstElementChild.style.width = Math.min(100, f.posture) + "%";
+      poise.classList.toggle("danger", f.posture >= 70);
+    }
+    const seals = bar.querySelectorAll(".seals i");
+    seals.forEach((s, k) =>
+      s.classList.toggle("won", k < (game.wins || wins)[i]),
+    );
+    bar.querySelector("small").textContent =
+      f.power > 0
+        ? f.w.special + "  " + f.power.toFixed(1) + " 秒"
+        : f.action === "block" && f.age < f.w.guard
+          ? "格擋中"
+          : armor(f)
+            ? "霸體"
+            : f.hero === 5 && f.still >= 0.5
+              ? "居合就緒"
+              : phase(f) === "起手"
+                ? f.style === "finisher"
+                  ? "終結起手"
+                  : "起手"
+                : "";
+  });
+  $("timer").textContent = isTraining() ? "∞" : Math.ceil(game.clock);
+  const roundLabel = ![0, 5].includes(config.mode)
+    ? contract.title
+    : wins[0] === 1 && wins[1] === 1
+      ? "決勝局"
+      : roundNo === 1
+        ? "第一回合"
+        : "第二回合";
+  $("prompt").textContent =
+    over > 0.25 && [0, 5].includes(config.mode) && wins[0] < 2 && wins[1] < 2
+      ? duel.result > 0
+        ? "回合勝"
+        : duel.result < 0
+          ? "回合敗"
+          : "平局"
+      : ready > 0.62
+        ? roundLabel
+        : ready > 0
+          ? "決鬥"
+          : "";
+  $("vignette")?.classList.toggle(
+    "danger",
+    !menu && game && game.p.hp > 0 && game.p.hp <= 36,
+  );
+  buttons[2].classList.toggle("power", game.p.power > 0);
+  buttons[2].querySelector("span").textContent =
+    game.p.power > 0 ? game.p.w.special : "斬擊";
+  if (info <= 0) $("feedback").textContent = "";
+  const f = game.p;
+  $("chain").textContent = f.chainStep
+    ? "斬擊　›　第" + (f.chainStep + 1) + "段"
+    : f.action === "attack" && f.style === "finisher"
+      ? "第三段"
+      : "";
+  $("lesson").textContent = isTraining()
+    ? coach || contract.hint
+    : config.mode === 2
+      ? contract.hint
+      : config.mode === 4
+        ? "連勝 " + wave + "　·　" + fields[contract.place]
+        : "";
+}
+function play(dt) {
+  if (mobile.blocked) return;
+  if (paused || !$("tune").hidden) {
+    if (!$("tune").hidden) posePlayers(0);
+    return;
+  }
+  if (over > 0 && (over -= dt) <= 0) {
+    if (config.mode === 4 && duel.result === 1) {
+      wave++;
+      carry = Math.min(maxHP, duel.p.hp + 20);
+      records.best = Math.max(wave, records.best || 0);
+      save("results", records);
+      startRound();
+      return;
+    }
+    if (![0, 5].includes(config.mode) || wins[0] >= 2 || wins[1] >= 2) {
+      finishMatch();
+      sfx.gong();
+    } else {
+      roundNo++;
+      startRound();
+    }
+    return;
+  }
+  if (isTraining() && retry > 0 && !duel.ended && (retry -= dt) <= 0) {
+    startRound();
+    ready = 0.4;
+    return;
+  }
+  ready = Math.max(0, ready - dt);
+  info -= dt;
+  // Hitstop consumes real time, including partial frames. No pose or command ages during it.
+  const usable = Math.max(0, dt - stop);
+  stop = Math.max(0, stop - dt);
+  if (pending && stop <= 0) {
+    duel.input(...pending);
+    pending = null;
+  }
+  if (pending2 && stop <= 0) {
+    duel.input(...pending2);
+    pending2 = null;
+  }
+  const d = ready > 0 ? 0 : usable * (slow > 0 ? 0.39 : 1);
+  slow = Math.max(0, slow - usable);
+  acc += d;
+  let stepped = 0;
+  const [x, z] = move();
+  while (acc >= 1 / 120) {
+    if (isTraining() && !duel.ended) teach();
+    if (isLocal()) [duel.aiX, duel.aiZ] = move2();
+    duel.step(1 / 120, x, z, !isLocal() && !isTraining());
+    if (
+      !duel.ended &&
+      ((isTraining() && challenge) || (config.mode === 2 && challenge))
+    ) {
+      duel.result = 1;
+      duel.ended = true;
+      duel.emit("end", duel.p, duel.e);
+    }
+    acc -= 1 / 120;
+    stepped += 1 / 120;
+    if (stop > 0) {
+      acc = 0;
+      break;
+    }
+  }
+  if (duel.ended && duel.result) {
+    const winner = duel.result > 0 ? duel.p : duel.e;
+    winner.victory =
+      winner.action === "idle"
+        ? Math.min(1, (winner.victory || 0) + dt * 2.5)
+        : 0;
+  }
+  poseTime = duel.time;
+  posePlayers(stepped);
+  const pulse = fx.step(dt, stepped, duel.e, isLocal() ? duel.p : null);
+  dim = pulse.dim;
+  cameraRig.update(duel, dt, aspect, pulse);
+  rails(camera, duel.players, stepped);
+  hud();
+  if (ready <= 0 && dt > 0 && (!duel.ended || over > 1.36))
+    tape.add(
+      duel,
+      dt,
+      $("feedback").textContent,
+      $("feedback").dataset.side,
+      wins,
+    );
+}
+function posePlayers(stepped, game = duel) {
+  game.players.forEach((f, i) => {
+    const actor = cast[f.renderIndex];
+    if (playhead < 0) fx.beforePose(f, stepped);
+    actor.root.visible = true;
+    const jitter =
+      !settings.steady && stop > 0 && (f.action === "hurt" || f.bound)
+        ? Math.sin(time * 165 + f.id * 2) * 0.015 * Math.min(1, stop * 18)
+        : 0;
+    actor.root.position.set(
+      f.x + jitter * Math.cos(f.yaw),
+      0,
+      f.z - jitter * Math.sin(f.yaw),
+    );
+    actor.root.rotation.y = f.yaw;
+    actor.pose(
+      poseTime,
+      f.contact && f.age === 0 ? f.contact : f,
+      false,
+      stepped,
+    );
+    if (playhead < 0) fx.ground(f, stepped);
+
+    if (stepped)
+      trails[f.renderIndex](f.contact && f.age === 0 ? f.contact : f, stepped);
+  });
+}
+
+function guide() {
+  const [l, k, j] = prefs.keys.map((x) => x.slice(-1));
+  return `<p><b>間合</b>　搖桿或 WASD 移動。向對手推進逼，上下繞圈。近身斜前閃可換邊。</p>
+ <p><b>斬擊 ${j}</b>　原地連按三段，前推突刺、後拉退斬、上下橫掃。段數代表招式進度，連擊只計有效命中。起手前段可按閃避或格擋變招，消耗 12 點架勢餘量。</p>
+ <p><b>格擋 ${l} ／ 閃避 ${k}</b>　刀柄金光後，命中前約 0.13 秒防守。完美防守後 1.85 秒內再斬使出特殊技。連續硬擋令架勢條升至 100 就會破防。停手可回復。</p>
+ <p><b>流派</b>　${roster[selected].tip} 赤鬼橫掃、終結及特殊技出刀有霸體，特殊反擊可穿透。刀尖擦傷較輕，刃心與背擊增加架勢壓力。</p>
+ <p><b>本地雙人</b>　一人 WASD 配合 ${j}／${k}／${l}，二人方向鍵配合 1／2／3。手掣一人用左搖桿、A 斬擊、B 閃避、LB 格擋。Esc 暫停，F2 調校。</p>`;
+}
+function pauseText() {
+  return (
+    "<b>" +
+    contract.title +
+    "　·　" +
+    fields[contract.place] +
+    "</b><p>" +
+    contract.hint +
+    '</p><button id="restart">重新開始</button><button id="pauseSettings">設定</button>'
+  );
+}
+$("content").onclick = (e) => {
+  if (e.target.id === "restart") start();
+  if (e.target.id === "pauseSettings") $("options").click();
+};
+function intro() {
+  panel("intro");
+  const m = config.mode;
+  $("veil").querySelector("h2").textContent = contract.title;
+  $("content").innerHTML =
+    `<b>${fields[contract.place]}　·　${heroes[selected]} 對 ${heroes[contract.rival]}</b><p>${contract.story}</p><p>${m === 3 ? "「" + contract.hint + "」" : contract.hint}</p>${m === 1 ? "<p>未達標會自動重試。暫停可重新開始或返回選角。</p>" : ""}`;
+  $("primary").textContent = m === 1 ? "開始修煉" : "拔刀";
+  $("primary").onclick = beginFight;
+  posePlayers(0);
+  cameraRig.update(duel, 0.1, aspect);
+  rails(camera, duel.players);
+  hud();
+}
+function beginFight() {
+  closePanel();
+  ready = 1.25;
+}
+function finishMatch() {
+  const m = config.mode,
+    won = wins[0] > wins[1],
+    k = config.stage;
+  if (won && [1, 2, 3].includes(m)) {
+    records[m + "." + k] = true;
+    save("results", records);
+  }
+  done =
+    won && k < ([0, drills.length, trials.length, chapters.length][m] || 0) - 1;
+  const title =
+    m === 4
+      ? "連勝 " + wave + " 場　·　最佳 " + (records.best || 0) + " 場"
+      : m === 1
+        ? "修煉 " + attempt + " 次"
+        : heroes[selected] +
+          "　" +
+          wins[0] +
+          " ： " +
+          wins[1] +
+          "　" +
+          heroes[contract.rival];
+  summary =
+    `<b>${title}</b><p>總命中 ${totalHits} 次　完美防守 ${totalParries} 次</p>` +
+    record
+      .slice(-5)
+      .map(
+        (r, i) =>
+          `<p class="record">第 ${Math.max(0, record.length - 5) + i + 1} 盤　${r.result > 0 ? "勝" : r.result < 0 ? "敗" : "和"}　命中 ${r.hits}／${r.shots}　最多 ${r.combo} 連中<br>格擋 ${r.blocks}　完美 ${r.parries}　破防 ${r.breaks}<br>${r.reason}</p>`,
+      )
+      .join("") +
+    (m === 3 && won
+      ? done
+        ? "<p>下一卷 · " + chapters[k + 1][0] + "</p>"
+        : "<p>軍令在晨火中化成白灰。山門打開，渡船載着最後一戶人家離岸。你將刀留在石階上。</p>"
+      : "");
+  panel("end");
+  if (m === 1)
+    $("veil").querySelector("h2").textContent = challenge
+      ? "修煉完成"
+      : "再試一次";
+  if (m === 4) $("veil").querySelector("h2").textContent = "連戰結束";
+  if (isLocal())
+    $("veil").querySelector("h2").textContent = won ? "一人勝出" : "二人勝出";
+}
+function trainEvent(kind, f, b) {
+  if (config.stage === 3 || challenge) return;
+  const human = f === duel.p;
+  if (
+    kind === "hit" &&
+    human &&
+    ((config.stage === 1 &&
+      f.style === "special" &&
+      f.counterSource === "parry") ||
+      (config.stage === 2 && b.punished && f.hp === maxHP))
+  ) {
+    challenge = true;
+    coach = "成功　·　" + (config.stage === 1 ? "完美反擊" : "收招反打");
+  } else if (kind === "parry" && human) coach = "立即按斬擊反攻！";
+  else if (kind === "guard" && human)
+    coach = "格擋早了 " + Math.round((f.age - f.w.perfect) * 1000) + " ms";
+  else if (kind === "hit" && !human)
+    coach = "受擊 · " + (b.lastHit?.phase || "") + "　留意刀柄金光";
+  else if (kind === "perfectDodge" && human)
+    coach =
+      config.stage === 1
+        ? "再試一次，用格擋接反擊"
+        : "太遲閃避觸發完美閃避，下次見金光即側閃";
+}
+function teach() {
+  const { p, e } = duel,
+    k = config.stage;
+  duel.clock = 90;
+  if (k === 3) {
+    e.hp = maxHP;
+    p.hp = maxHP;
+    return;
+  }
+  if (!e.attacks && duel.time > 0.65 && e.action === "idle") {
+    attempt++;
+    startDrillAttack(duel, k);
+  }
+  if (
+    k === 0 &&
+    e.attacks &&
+    e.age > e.wind + 0.09 &&
+    e.action === "attack" &&
+    !e.resolved &&
+    p.hp === maxHP &&
+    Math.abs(p.z) > 0.32
+  ) {
+    challenge = true;
+    coach = "成功　·　避開槍尖";
+  }
+  if (!retry && duel.time > 2.8) {
+    retry = 0.85;
+    coach = coach || "再試一次　·　" + contract.hint;
+  }
+}
+$("review").onclick = () => {
+  closePanel();
+  playhead = 0;
+  playing = true;
+  replaySpeed = 0.5;
+  $("playback").hidden = false;
+  $("arena").classList.add("replaying");
+  $("seek").max = tape.frames.length - 1;
+  $("seek").value = 0;
+  $("speed").textContent = "0.5×";
+  $("freeze").textContent = "暫停";
+  $("pause").hidden = $("toggleTune").hidden = true;
+  fx.reset();
+  trails.forEach((t) => t(null));
+  cameraRig.reset();
+  dim = 1;
+};
+function replay(dt) {
+  const list = tape.frames;
+  if (playing) playhead += dt * replaySpeed;
+  let n = +$("seek").value;
+  while (n < list.length - 1 && list[n + 1].at - list[0].at <= playhead) n++;
+  if (n === list.length - 1) {
+    playing = false;
+    $("freeze").textContent = "重看";
+  }
+  $("seek").value = n;
+  const frame = list[n];
+  poseTime = frame.time;
+  posePlayers(playing ? dt : 0, frame);
+  cameraRig.update(frame, dt, aspect);
+  rails(camera, frame.players);
+  hud(frame);
+  $("prompt").textContent = "";
+  $("lesson").textContent = "回看　" + playhead.toFixed(1) + " 秒";
+  $("feedback").textContent = frame.label;
+  if (frame.side != null) $("feedback").dataset.side = frame.side;
+  else delete $("feedback").dataset.side;
+}
+$("seek").oninput = () => {
+  playing = false;
+  $("freeze").textContent = "播放";
+  playhead = tape.frames[+$("seek").value].at - tape.frames[0].at;
+  trails.forEach((t) => t(null));
+};
+$("freeze").onclick = () => {
+  if (+$("seek").value === tape.frames.length - 1) {
+    playhead = 0;
+    $("seek").value = 0;
+  }
+  playing = !playing;
+  $("freeze").textContent = playing ? "暫停" : "播放";
+};
+$("speed").onclick = () => {
+  replaySpeed = replaySpeed === 1 ? 0.25 : replaySpeed * 2;
+  $("speed").textContent = replaySpeed + "×";
+};
+function exitReplay() {
+  playhead = -1;
+  $("arena").classList.remove("replaying");
+  $("playback").hidden = true;
+  $("pause").hidden = $("toggleTune").hidden = false;
+  trails.forEach((t) => t(null));
+  finishMatch();
+}
+$("exitReplay").onclick = exitReplay;

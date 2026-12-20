@@ -1,0 +1,21 @@
+{
+  "name": "kage-duel",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build --base=./ && node offline.mjs",
+    "test": "node test.mjs && node rig-test.mjs && node spatial-test.mjs && node v7-test.mjs",
+    "check:browser": "node browser.mjs && node timing.mjs && node v7-browser.mjs",
+    "check:mobile": "node mobile-test.mjs"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "playwright": "1.65.1",
+    "prettier": "3.10.2",
+    "vite": "8.4.2"
+  },
+  "version": "7.1.0"
+}
