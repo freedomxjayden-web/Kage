@@ -80,9 +80,9 @@ for (const id of [0, 1]) {
   for (const d of [2.1, 2.6, 3, 5]) {
     const g = pair(id, d);
     inputFor(g, 0, "attack");
-    step(g, 22);
+    step(g, Math.round(Math.abs(g.p.w.wind - g.e.w.wind) / dt));
     inputFor(g, 1, "attack");
-    step(g, 42);
+    step(g, Math.ceil(Math.min(g.p.w.wind, g.e.w.wind) / dt) + 6);
     assert.deepEqual(
       g.players.map((f) => f.hp),
       [120, 120],

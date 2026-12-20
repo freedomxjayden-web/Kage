@@ -558,12 +558,12 @@ export function createAudio() {
       noiseBurst({
         freqStart: heavy ? 220 : 780,
         freqEnd: heavy ? 920 : 3400,
-        duration: heavy ? 0.29 : 0.18,
+        duration: heavy ? 0.32 : 0.22,
         volume: heavy ? 0.42 : 0.32,
         q: heavy ? 1.2 : 2.1,
         pan,
         wet: 0.3,
-        attack: heavy ? 0.045 : 0.015,
+        attack: heavy ? 0.074 : 0.052,
       });
       if (heavy) {
         armorRattle(pan, 0.075);
@@ -674,7 +674,8 @@ export function createAudio() {
         wet: 0.38,
         heavy,
       });
-      taiko(92, 0.16, pan);
+      taiko(b?.id ? 92 : 71, b?.id ? 0.16 : 0.24, pan);
+      armorRattle(pan,.07);
       return;
     }
     if (kind === "hit") {

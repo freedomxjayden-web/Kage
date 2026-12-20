@@ -1,3 +1,4 @@
+import { attackWindow } from "./animation/profiles.js";
 import { vista } from "./vista.js";
 import { settings } from "./tuning.js";
 import * as T from "three";
@@ -20,8 +21,22 @@ function timber(c, w, season = 0) {
     ["#7d432c", "#743e2a", "#884a31", "#653526", "#713c29"], // 4 秋楓庭園 (楓林暖木)
     ["#3a2522", "#321f1d", "#452a25", "#291a19", "#37221f"], // 5 燃燒城寨 (焦黑戰木)
   ];
-  const seams = ["#281822", "#121a1e", "#38414e", "#191522", "#261518", "#120a0a"];
-  const hilites = ["#b16b49", "#5c757a", "#b8c7d8", "#78708a", "#be7448", "#6b392b"];
+  const seams = [
+    "#281822",
+    "#121a1e",
+    "#38414e",
+    "#191522",
+    "#261518",
+    "#120a0a",
+  ];
+  const hilites = [
+    "#b16b49",
+    "#5c757a",
+    "#b8c7d8",
+    "#78708a",
+    "#be7448",
+    "#6b392b",
+  ];
   const cols = palettes[season] || palettes[0];
   c.fillStyle = seams[season] || "#281822";
   c.fillRect(0, 0, w, w);
@@ -152,7 +167,15 @@ function timber(c, w, season = 0) {
         y = rand() * w;
       c.fillStyle = ["#ff5b1c", "#ff9d3b", "#645654", "#3c3230"][i % 4];
       c.beginPath();
-      c.ellipse(x, y, 1.5 + rand() * 4.5, 1 + rand() * 2.5, rand() * 4, 0, 6.29);
+      c.ellipse(
+        x,
+        y,
+        1.5 + rand() * 4.5,
+        1 + rand() * 2.5,
+        rand() * 4,
+        0,
+        6.29,
+      );
       c.fill();
     }
   }
@@ -231,16 +254,14 @@ export function stage(scene, dome) {
       [0xdf9552, 0x62b4b0, 0xb8d4ee, 0x9aa4dc, 0xe88b3a, 0xff5a22][id],
     );
     lit.color.setRGB(
-      ...(
-        [
-          [4, 1.45, 0.36],
-          [0.9, 3.2, 2.8],
-          [2.4, 3.0, 4.2],
-          [1.8, 2.2, 4.4],
-          [4.2, 1.6, 0.42],
-          [5.2, 1.2, 0.22],
-        ][id] || [4, 1.45, 0.36]
-      ),
+      ...([
+        [4, 1.45, 0.36],
+        [0.9, 3.2, 2.8],
+        [2.4, 3.0, 4.2],
+        [1.8, 2.2, 4.4],
+        [4.2, 1.6, 0.42],
+        [5.2, 1.2, 0.22],
+      ][id] || [4, 1.45, 0.36]),
     );
   }
   const grain = getDeckTexture(0);
@@ -389,19 +410,21 @@ export function trail(scene, actor) {
     baseLine = new T.CatmullRomCurve3(bases),
     q = new T.Vector3();
   return (f) => {
+    const arc = f?.action === "attack" ? attackWindow(f) : null;
     if (
       !f ||
       f.action !== "attack" ||
-      f.age < f.wind - (heavy ? 0.136 : 0.104) ||
-      f.age > f.wind + (heavy ? 0.187 : 0.126)
+      f.age < arc.start - 0.018 ||
+      f.age > arc.end + 0.105
     ) {
       mesh.visible = false;
       return;
     }
-    const special = f.style === "special" || f.style === "finisher";
-    const duration = heavy ? 0.21 : 0.145;
+    const special = f.style === "special" || f.style === "finisher" || f.draw;
+    const peak = f.age >= arc.start && f.age <= arc.end ? 1.24 : 1;
+    const duration = arc.duration * 0.5 + 0.115;
     m.opacity =
-      Math.min(1, settings.trail * (special ? 1.55 : 1.2)) *
+      Math.min(1, settings.trail * (special ? 1.7 : 1.32) * peak) *
       Math.min(1, (f.wind + duration - f.age) * 12);
     if (mesh.visible && f.age - lastSample < (heavy ? 0.013 : 0.009)) return;
     lastSample = f.age;

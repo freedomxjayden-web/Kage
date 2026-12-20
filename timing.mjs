@@ -95,7 +95,7 @@ try {
       await p.close();
       continue;
     }
-    for (let j = 0; j < (id ? 8 : 4); j++) await step(50);
+    for (let j = 0; j < (id ? 10 : 6); j++) await step(50);
     await pic("cue");
     await p.keyboard.press(id ? "k" : "l");
     for (let j = 0; j < 24; j++) {

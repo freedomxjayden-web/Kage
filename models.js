@@ -1,3 +1,6 @@
+import { skeleton } from "./animation/skeleton.js";
+import { seatHips } from "./animation/joint-limits.js";
+import { profiles } from "./animation/profiles.js";
 // All profiles and ornaments in metres, +Z forward. Bake static details per joint.
 import { ankleLocal } from "./footwork.js";
 import { motion } from "./motion.js";
@@ -979,8 +982,7 @@ function torso(root, H, hero) {
             : H
               ? ink
               : silk;
-  const plateColor =
-    hero === 3 ? 0xe5dfd0 : hero === 4 ? 0x243b2e : ox;
+  const plateColor = hero === 3 ? 0xe5dfd0 : hero === 4 ? 0x243b2e : ox;
   const trimAccent =
     hero === 3
       ? 0x7898b8
@@ -1178,8 +1180,72 @@ function torso(root, H, hero) {
         );
     }
   }
+  // The obi, ties and flexible apron move with the pelvis.
+  const belt = new Carve(root);
+  belt.shell(
+    baseColor,
+    [
+      [-0.095, 0.182, 0.133],
+      [0.02, 0.185, 0.14],
+      [0.153, 0.168, 0.125],
+      [0.211, 0.153, 0.116],
+    ],
+    32,
+    0,
+    cloth,
+  );
+  for (const side of [-1, 1]) {
+    const mid = side * 1.77;
+    const hem = (p, t, j, v) => {
+      p[1] += 0.045 * (1 - v) * Math.cos((t - mid) * 3.1);
+      p[3] *= 0.82 + 0.12 * Math.cos(t * 19);
+      return p;
+    };
+    belt.shell(
+      H ? plateColor : baseColor,
+      [
+        [-0.211, 0.266, 0.201],
+        [-0.176, 0.261, 0.195],
+        [-0.095, 0.239, 0.177],
+        [0.025, 0.19, 0.148],
+      ],
+      32,
+      H ? 1 : 0,
+      hem,
+      mid - 0.74,
+      mid + 0.74,
+    );
+    belt.shell(
+      trimAccent,
+      [
+        [-0.211, 0.267, 0.202],
+        [-0.196, 0.266, 0.201],
+      ],
+      32,
+      0,
+      (p, t) => hem(p, t, 0, 0),
+      mid - 0.74,
+      mid + 0.74,
+    );
+    for (let n = -1; n <= 1; n++) {
+      const t = mid + n * 0.44;
+      belt.stroke(
+        trimBright,
+        [
+          [0.2 * sin(t), 0.004, 0.154 * cos(t)],
+          [0.24 * sin(t), -0.107, 0.181 * cos(t)],
+          [
+            0.267 * sin(t),
+            -0.193 + 0.045 * cos((t - mid) * 3.1),
+            0.203 * cos(t),
+          ],
+        ],
+        0.003,
+      );
+    }
+  }
   // sash and front knot
-  b.shell(
+  belt.shell(
     hero === 3
       ? 0x2e435a
       : hero === 4
@@ -1198,7 +1264,7 @@ function torso(root, H, hero) {
     32,
   );
   for (let i = 0; i < 5; i++)
-    b.trim(
+    belt.trim(
       i === 1 ? trimBright : trimAccent,
       0.061 + i * 0.014,
       0.192,
@@ -1211,7 +1277,7 @@ function torso(root, H, hero) {
       0,
     );
   for (let f of [-1, 1]) {
-    b.stroke(
+    belt.stroke(
       trimAccent,
       [
         [0, 0.084, 0.169],
@@ -1224,9 +1290,9 @@ function torso(root, H, hero) {
       ],
       0.011,
     );
-    b.stud(gold, 0.071 * f, -0.136, 0.234, 0.014, 0.02, 0.014);
+    belt.stud(gold, 0.071 * f, -0.136, 0.234, 0.014, 0.02, 0.014);
   }
-  b.stud(trimBright, 0, 0.089, 0.187, 0.027, 0.033, 0.02, 0);
+  belt.stud(trimBright, 0, 0.089, 0.187, 0.027, 0.033, 0.02, 0);
   // Sleek character-specific neck silhouette
   if (H) {
     b.shell(
@@ -1313,26 +1379,25 @@ function torso(root, H, hero) {
   // Per-hero anatomical torso build (sculpted distinct body types across all 6 warriors)
   const torsoBuild = [
     [1.06, 1.0, 1.07], // 0 赤鬼: broad powerful warlord
-    [0.8, 1.03, 0.84], // 1 雪月: razor-lean agile swordsman
-    [0.74, 1.0, 0.78], // 2 影鴉: compact wiry shinobi
+    [0.89, 1.03, 0.91], // 1 雪月: razor-lean agile swordsman
+    [0.84, 1.0, 0.86], // 2 影鴉: compact wiry shinobi
     [0.88, 1.04, 0.89], // 3 白鶴: tall slender aristocratic spearman
     [1.1, 0.99, 1.11], // 4 不動: barrel-chested immovable temple monk
-    [0.83, 1.04, 0.85], // 5 無心: tall disciplined lean swordmaster
+    [0.89, 1.04, 0.91], // 5 無心: tall disciplined lean swordmaster
   ][hero] || [1, 1, 1];
   for (let part of body.children)
     if (part.isMesh) part.scale.set(...torsoBuild);
-  return { body, head, tails };
+  const waist = belt.finish();
+  waist.scale.set(torsoBuild[0], 1, torsoBuild[2]);
+  return { body, head, tails, waist };
 }
 function limb(root, H, f, hero = H ? 0 : 1) {
   let b = new Carve(root);
   const clothMain =
     hero === 2 ? 0x181624 : hero === 5 ? 0x262933 : H ? ink : silk;
-  const clothAccent =
-    hero === 2 ? 0x2c2448 : hero === 5 ? 0x4b5362 : blue;
-  const clothTrim =
-    hero === 2 ? 0x7d8dff : hero === 5 ? 0xb5894a : cyan;
-  const armorPlate =
-    hero === 3 ? 0xe5dfd0 : hero === 4 ? 0x243b2e : ox;
+  const clothAccent = hero === 2 ? 0x2c2448 : hero === 5 ? 0x4b5362 : blue;
+  const clothTrim = hero === 2 ? 0x7d8dff : hero === 5 ? 0xb5894a : cyan;
+  const armorPlate = hero === 3 ? 0xe5dfd0 : hero === 4 ? 0x243b2e : ox;
   const armorTrim =
     hero === 3 ? 0x7898b8 : hero === 4 ? 0xd48b24 : H ? red : blue;
   b.shell(
@@ -1447,6 +1512,33 @@ function limb(root, H, f, hero = H ? 0 : 1) {
       ],
       0.004,
     );
+  // Padded gusset under a convex knee plate and a rolled edge.
+  b.stud(clothMain, 0, 0, 0, 0.098, 0.105, 0.098, 0, 18);
+  b.shell(
+    H ? armorPlate : iron,
+    [
+      [-0.087, 0.042, 0.036, 0.062],
+      [-0.042, 0.087, 0.062, 0.058],
+      [0.012, 0.096, 0.066, 0.056],
+      [0.051, 0.071, 0.044, 0.063],
+      [0.069, 0.035, 0.028, 0.065],
+    ],
+    18,
+    1,
+    null,
+    -1.31,
+    1.31,
+  );
+  b.stroke(
+    H ? gold : clothTrim,
+    [
+      [-0.071, 0.022, 0.088],
+      [0, 0.038, 0.119],
+      [0.071, 0.022, 0.088],
+    ],
+    0.004,
+  );
+  b.stud(brass, 0, 0.011, 0.123, 0.011, 0.016, 0.005);
   const shin = b.finish();
   b = new Carve(root);
   // Sleek low-profile samurai waraji / tabi footwear
@@ -1537,6 +1629,46 @@ function limb(root, H, f, hero = H ? 0 : 1) {
           5,
         );
   }
+  b.stud(
+    clothMain,
+    -0.019 * f,
+    0,
+    0,
+    H ? 0.111 : 0.093,
+    0.088,
+    H ? 0.105 : 0.09,
+    0,
+    20,
+  );
+  if (!H) {
+    b.shell(
+      clothAccent,
+      [
+        [-0.145, 0.085, 0.092],
+        [-0.078, 0.092, 0.095],
+        [0.014, 0.089, 0.092],
+        [0.054, 0.073, 0.074],
+        [0.078, 0.037, 0.038],
+      ],
+      20,
+      0,
+      cloth,
+      f * 1.57 - 1.39,
+      f * 1.57 + 1.39,
+    );
+    for (const y of [-0.126, -0.114])
+      b.trim(
+        clothTrim,
+        y,
+        0.088,
+        0.095,
+        0.003,
+        0,
+        0,
+        f * 1.57 - 1.39,
+        f * 1.57 + 1.39,
+      );
+  }
   const upper = b.finish();
   b = new Carve(root);
   if (H) {
@@ -1608,6 +1740,39 @@ function limb(root, H, f, hero = H ? 0 : 1) {
       (H ? 0.074 : 0.064) - i * 0.0048,
       0.0036,
     );
+  b.stud(
+    clothMain,
+    0,
+    0,
+    0,
+    H ? 0.078 : 0.066,
+    0.078,
+    H ? 0.078 : 0.066,
+    0,
+    16,
+  );
+  b.stud(
+    H ? armorPlate : clothAccent,
+    0.041 * f,
+    -0.014,
+    -0.031,
+    0.045,
+    0.069,
+    0.048,
+    1,
+    12,
+  );
+  b.stud(brass, 0.083 * f, -0.014, -0.038, 0.006);
+  b.shell(
+    ink,
+    [
+      [-0.333, 0.031, 0.032],
+      [-0.303, 0.048, 0.049],
+      [-0.268, 0.049, 0.051],
+    ],
+    16,
+  );
+  b.trim(H ? gold : clothTrim, -0.282, 0.049, 0.051, 0.003);
   const lower = b.finish();
   return { thigh, shin, foot, upper, pad, lower };
 }
@@ -1620,6 +1785,11 @@ export const bladeProfiles = [
   { length: 1.54, width: 0.052, curve: 0.135, start: 0.45 },
   { length: 1.14, width: 0.025, curve: 0.068 },
 ];
+function handleY(hero, f) {
+  if (hero === 2) return 0;
+  if (hero === 3 || hero === 4) return f === 1 ? 0.22 : -0.106;
+  return f === 1 ? 0.048 : -0.126;
+}
 function forge(root, H, hero, off = false) {
   let b = new Carve(root),
     { length: L, width: W, curve: bendDepth, start = 0 } = bladeProfiles[hero];
@@ -1651,7 +1821,9 @@ function forge(root, H, hero, off = false) {
   gloves.joint.name = "Gloves";
   for (let f of [-1, 1]) {
     if (hero === 2 && f !== (off ? -1 : 1)) continue;
-    const y = hero === 2 ? 0 : f === 1 ? 0.048 : -0.126;
+    const y = handleY(hero, f);
+    gloves.stud(H ? ox : navy, 0.052 * f, y, -0.012, 0.025, 0.053, 0.042, 1);
+    gloves.stud(gold, 0.076 * f, y, -0.009, 0.004, 0.011, 0.008, 1);
     gloves.stud(ink, 0.019 * f, y, 0, 0.052, 0.068, 0.051, 0);
     for (let i = 0; i < 4; i++) {
       let h = y - 0.044 + 0.026 * i;
@@ -1770,8 +1942,8 @@ function sockets(sword, hero) {
       -curve * start * start,
     );
   const grips = [
-    group(sword, -0.043, -0.126, -0.011),
-    group(sword, 0.043, 0.048, -0.011),
+    group(sword, -0.043, handleY(hero, -1), -0.011),
+    group(sword, 0.043, handleY(hero, 1), -0.011),
   ];
   [sword, tip, base, ...grips].forEach(
     (g, i) =>
@@ -1782,7 +1954,7 @@ function sockets(sword, hero) {
 const down = V(0, -1, 0);
 function bend(a, b, p, end, pole, l, r) {
   const diff = end.clone().sub(p),
-    d = diff.length(),
+    d = Math.max(0.0001, diff.length()),
     axis = diff.normalize();
   let along = (d * d + l * l - r * r) / (2 * d),
     h = sqrt(Math.max(0, l * l - along * along));
@@ -1826,6 +1998,7 @@ export function warrior(
     bodyRig = bare ? { body: group(root), tails: [] } : torso(root, H, hero),
     { body, tails } = bodyRig,
     head = bare ? group(body) : bodyRig.head;
+  const rig = skeleton(root, body, head, bodyRig.waist);
   const dummy = () =>
     Object.fromEntries(
       ["thigh", "shin", "foot", "upper", "lower", "pad"].map((k) => [
@@ -1857,18 +2030,13 @@ export function warrior(
   function pose(t, s = {}, menu = false, dt = 0) {
     const speed = s.speed || 0;
     stride = s.stride ?? stride + dt * speed * 6;
+    const poseData = motion(t, s, H, menu, stride, hero);
     const {
       hip,
       lift = 0,
       spin = 0,
-      lean,
-      tilt,
-      twist,
-      stanceYaw,
       shift,
       breath,
-      sway,
-      stagger,
       block,
       dodge,
       hurt,
@@ -1879,7 +2047,7 @@ export function warrior(
       drive,
       grip,
       q,
-    } = motion(t, s, H, menu, stride, hero);
+    } = poseData;
     // Per-hero heroic proportions (size, head, shoulder, legs) stacking cleanly with tuning sliders
     const heroScale = [
       [1.02, 0.98, 1.05, 1.0], // 0 赤鬼: towering juggernaut
@@ -1892,28 +2060,53 @@ export function warrior(
     const width = settings["shoulder" + id] * heroScale[2],
       leg = settings["legs" + id] * heroScale[3],
       headSize = settings["head" + id] * heroScale[1];
-    root.scale.setScalar(settings["size" + id] * heroScale[0]);
-    const rise = (leg - 1) * 0.853 * (1 - dead);
-    const spinQ = spin ? new T.Quaternion().setFromAxisAngle(V(0, 1, 0), spin) : null;
-    body.position.set(0.032 * stagger + sway * 0.6, hip + rise + lift, shift);
-    body.rotation.set(lean, stanceYaw + twist + spin + sway * 1.8, tilt);
+    root.scale.setScalar(settings["size" + id] * profiles[hero].size);
+    let rise = (leg - 1) * 0.853 * (1 - dead);
+    const spinQ = spin
+      ? new T.Quaternion().setFromAxisAngle(V(0, 1, 0), spin)
+      : null;
+    const anchors = [],
+      ankles = [],
+      footYaw = [];
+    const stance = profiles[hero];
+    const turn = poseData.pelvisYaw + spin;
+    for (let i = 0; i < 2; i++) {
+      const f = i * 2 - 1;
+      anchors.push(
+        V(
+          0.099 * f * cos(turn) + poseData.lateral,
+          0,
+          shift - 0.099 * f * sin(turn),
+        ),
+      );
+      const ankle = V(
+        f * stance.width,
+        0.11 + walk * 0.096 * Math.max(0, sin(stride) * f),
+        f * stance.stagger + drive * 0.055 - dead * 0.35,
+      );
+      footYaw.push(
+        s.feet && !dead
+          ? ankleLocal(s, i, root.scale.x, ankle)
+          : f * (f === 1 ? 0.09 : 0.78),
+      );
+      ankle.y += lift * 0.88;
+      ankles.push(ankle);
+    }
+    const seat = seatHips(anchors, ankles, hip + rise + lift, 0.85 * leg);
+    rise = seat - hip - lift;
+    const shoulders = rig.solve(
+      poseData,
+      menu,
+      width,
+      seat,
+      s.hitPart === "頭部",
+    );
     head.scale.setScalar(headSize);
     if (eyeRig) {
       const cycle = (t + hero * 0.71) % 4.7;
       const blink = cycle < 0.15 ? Math.sin((Math.PI * cycle) / 0.15) : 0;
       eyeRig.scale.y = (1 - 0.94 * blink) * (1 - 0.1 * pull);
     }
-    head.position.set(0, 0.685, 0.02);
-    const bodyYawWrap = Math.atan2(sin(body.rotation.y), cos(body.rotation.y));
-    head.rotation.set(
-      (s.hitPart === "頭部" ? -0.36 * hurt : 0) -
-        lean * 0.72 +
-        (H ? 0.04 : -0.04) +
-        block * 0.08 +
-        dead * 0.66,
-      menu ? -stanceYaw * 0.92 : -bodyYawWrap * 0.85,
-      -tilt * 0.45 + 0.035 * stagger,
-    );
     const sy = sin(s.yaw || 0),
       cy = cos(s.yaw || 0);
     const localFwd = (s.vx || 0) * sy + (s.vz || 0) * cy;
@@ -1957,7 +2150,9 @@ export function warrior(
               l * (cloak ? 0.84 : 0.34) * (1 - drag * (cloak ? 0.32 : 0.42)) +
               l * (cloak ? 0.12 : 0.14) * sin(t * 4.2 - v * 5.2) +
               clothWave +
-              (hurt * 0.22 + dodge * (cloak ? 0.16 : 0.24) + drive * (cloak ? 0.14 : 0)) *
+              (hurt * 0.22 +
+                dodge * (cloak ? 0.16 : 0.24) +
+                drive * (cloak ? 0.14 : 0)) *
                 inertia,
             -l * (cloak ? 0.52 + drag * 0.22 : 0.94) + drapeFold,
           );
@@ -1967,61 +2162,41 @@ export function warrior(
       geo.computeVertexNormals();
     });
     grip.y += rise + lift;
-    body.updateMatrix();
-    const shoulders = [-1, 1].map((f) =>
-      V(f * 0.221 * width, 0.447 - pull * 0.024, 0).applyMatrix4(body.matrix),
-    );
     if (second) {
-      // 影鴉 full dual-kodachi wuxia choreography: alternating slashes, twin-fang lunge, wide X-scissor vortex
-      const cut = s.action === "attack",
-        left = s.style === "follow" || s.style === "retreat",
-        twinThrust = cut && s.style === "thrust",
-        twinSweep = cut && s.style === "sweep",
-        scissor = cut && (s.style === "finisher" || s.style === "special");
-      const slash = cut
-        ? scissor || twinThrust || twinSweep
-          ? 0.86
-          : left
-            ? 1
-            : 0.24
-        : 0;
-      const idleGuard = menu
-        ? V(-0.24, 0.87 + breath + rise, 0.38)
-        : V(-0.36, 0.94 + breath + rise + lift, 0.38);
-      const xBlock = V(-0.12, 1.02 + rise, 0.44);
-      const guard = idleGuard.lerp(xBlock, block);
+      const left = s.style === "follow" || s.style === "retreat";
+      const twin = ["finisher", "special", "sweep", "thrust"].includes(s.style);
+      const slash = left ? up : twin ? 0.82 * up : 0;
+      const guard = V(-0.35, 0.982 + breath + rise, 0.253).lerp(
+        V(-0.14, 1.055 + rise, 0.459),
+        block,
+      );
+      const backup = V(-0.91, -0.26, 0.32).lerp(V(0.58, 0.66, 0.48), block);
+      const offAim = V(0, 1, 0).applyQuaternion(q);
+      backup.lerp(offAim, slash);
+      backup.z += 2 * slash * (1 - slash);
       second.sword.position.copy(guard.lerp(grip, slash));
-      const baseDir = menu
-        ? V(-0.74, 0.22, 0.64)
-        : V(-0.5, 0.72, 0.46).lerp(V(0.58, 0.66, 0.48), block);
-      second.sword.quaternion
-        .setFromUnitVectors(V(0, 1, 0), baseDir.normalize())
-        .slerp(q, slash);
-      if (left && cut) {
-        grip.set(0.36, 1.08 + rise + lift, 0.3);
-        q.setFromUnitVectors(V(0, 1, 0), V(0.52, 0.34, 0.68).normalize());
-      } else if (twinThrust) {
-        second.sword.position.set(-0.26, 0.86 + rise + lift, 0.3 + 0.56 * drive);
-        second.sword.quaternion.setFromUnitVectors(
-          V(0, 1, 0),
-          V(-0.08, 0.02, 1).normalize(),
-        );
-      } else if (twinSweep || scissor) {
-        second.sword.position.x -= (scissor ? 0.34 : 0.28) * drive;
-        second.sword.position.y += 0.14 * pull - 0.08 * drive;
-        second.sword.position.z += 0.1 * drive;
-      } else if (!block) {
-        grip.x += 0.14 * (1 - up);
-        if (cut) {
-          second.sword.position.x -= 0.14 * drive;
-          second.sword.position.y += 0.1 * drive;
-        }
+      second.sword.quaternion.setFromUnitVectors(
+        V(0, 1, 0),
+        backup.normalize(),
+      );
+      if (left) {
+        grip.lerp(V(0.39, 1.12 + rise, 0.42), up);
+        const dir = offAim.lerp(V(0.79, 0.19, 0.57), up);
+        dir.z += 2 * up * (1 - up);
+        q.setFromUnitVectors(V(0, 1, 0), dir.normalize());
+      } else if (twin) {
+        second.sword.position.x -= 0.32 * up;
+        second.sword.position.y += 0.105 * up;
+        second.sword.position.z += 0.06 * drive;
       }
       if (dead) second.sword.position.lerp(V(-0.28, 0.28, 0.43), dead);
       if (spinQ) {
         second.sword.position.applyQuaternion(spinQ);
         second.sword.quaternion.premultiply(spinQ);
       }
+      // Draw the free arm behind the turning rib cage, outside the belt.
+      const outsideGuard = shoulders[0].clone().add(V(-0.25, -0.2, 0.287));
+      second.sword.position.lerp(outsideGuard, up * (1 - slash));
       const v = second.sword.position
         .clone()
         .sub(shoulders[0])
@@ -2032,45 +2207,79 @@ export function warrior(
       grip.applyQuaternion(spinQ);
       q.premultiply(spinQ);
     }
+    const ribCentre = shoulders[0].clone().lerp(shoulders[1], 0.5);
+    // The arms bend outwards in the chest frame even when the chest turns past the target.
+    const chestQ = rig.pelvis.quaternion
+      .clone()
+      .multiply(rig.spine.quaternion)
+      .multiply(rig.chest.quaternion);
+    const outside = V(1, 0, 0).applyQuaternion(chestQ);
+    const forward = V(0, 0, 1).applyQuaternion(chestQ);
     const offsets = grips.map((g) => g.position.clone().applyQuaternion(q));
     // Project the shared rigid hilt into both arms' reach before solving either elbow.
-    for (let n = 0; n < 4; n++)
+    // Let both clavicles reach around the ribcage before limiting the hilt.
+    for (let i = 0; i < 2; i++) {
+      const hand =
+        second && i === 0
+          ? second.sword.position
+          : grip.clone().add(offsets[i]);
+      const diff = hand.clone().sub(shoulders[i]);
+      const protract = Math.min(
+        0.076,
+        Math.max(0, diff.length() - 0.54) * 0.53,
+      );
+      shoulders[i].addScaledVector(diff.normalize(), protract);
+    }
+    for (let n = 0; n < 12; n++) {
+      let adjusted = false;
       for (let i = 0; i < 2; i++) {
         if (second && i === 0) continue;
+        const wrist = grip.clone().add(offsets[i]);
+        const torso = rig.pelvis.position
+          .clone()
+          .lerp(ribCentre, Math.max(0, Math.min(1, (wrist.y - seat) / 0.448)));
+        const sep = wrist.clone().sub(torso);
+        const forwardGap = sep.dot(forward);
+        const safe =
+          (H ? 0.279 : 0.244) -
+          0.78 * Math.abs(sep.dot(outside)) -
+          0.56 * Math.max(0, sep.y - 0.1);
+        if (forwardGap < safe - 1e-6) {
+          grip.addScaledVector(forward, safe - forwardGap);
+          adjusted = true;
+        }
         const v = grip.clone().add(offsets[i]).sub(shoulders[i]),
           d = v.length();
-        if (d > 0.657) grip.addScaledVector(v, 0.657 / d - 1);
+        if (d > 0.640001) {
+          grip.addScaledVector(v, 0.64 / d - 1);
+          adjusted = true;
+        }
       }
+      if (!adjusted) break;
+    }
     sword.position.copy(grip);
     sword.quaternion.copy(q);
     sword.updateMatrix();
     for (let i = 0; i < 2; i++) {
       let f = i * 2 - 1,
         { thigh, shin, foot, upper, lower, pad } = arms[i];
-      const ankle = V(
-        f * ((H ? 0.205 : 0.157) + dodge * 0.06 + pull * 0.025),
-        0.11 + walk * 0.116 * Math.max(0, sin(stride) * f),
-        f * ((H ? 0.278 : 0.236) + walk * 0.198 * cos(stride) + drive * 0.081) +
-          drive * 0.058 -
-          dead * 0.35,
-      );
-      const yaw =
-        s.feet && !dead
-          ? ankleLocal(s, i, root.scale.x, ankle)
-          : f * (f === 1 ? 0.09 : 0.78);
-      if (lift > 0) ankle.y += lift * 0.72;
+      const ankle = ankles[i],
+        yaw = footYaw[i];
       foot.position.copy(ankle);
       foot.position.y -= 0.11;
       foot.rotation.y = yaw;
+      foot.rotation.x = Math.min(0.22, Math.max(0, foot.position.y) * 1.45);
       bend(
         thigh,
         shin,
-        V(0.099 * f + body.position.x, hip + rise + lift, shift),
+        anchors[i],
         ankle,
-        V(f * 0.49, 0, 1),
-        0.436,
-        0.417,
+        V(sin(yaw) * 0.64 + f * 0.18, 0, 1),
+        0.436 * leg,
+        0.417 * leg,
       );
+      thigh.scale.y *= leg;
+      shin.scale.y *= leg;
       thigh.scale.x = shin.scale.x = H ? 1.081 : 0.944;
       thigh.scale.z = shin.scale.z = H ? 1.04 : 0.956;
       const shoulder = shoulders[i],
@@ -2087,16 +2296,24 @@ export function warrior(
         lower,
         shoulder,
         hand,
-        V((0.52 + 0.34 * up) * f, -1.12 + 0.26 * pull, -0.46 - 0.25 * block),
+        outside
+          .clone()
+          .multiplyScalar(f * (second ? 0.47 : 0.94))
+          .add(V(0, -0.87 + 0.18 * pull, -0.21))
+          .addScaledVector(forward, 0.11 - 0.15 * block),
         0.329,
         0.321,
       );
       pad.position.copy(shoulder);
-      pad.position.x += 0.017 * f;
+      const open = Math.max(0, (lower.position.y - shoulder.y + 0.25) / 0.58);
+      pad.position.x += (0.014 + 0.034 * open) * f;
+      pad.position.y += 0.046 * open;
       pad.scale.set(1.035, 1.028, 1.01);
-      pad.quaternion.copy(upper.quaternion);
-      pad.rotation.x *= 0.42;
-      pad.rotation.z *= 0.54;
+      pad.quaternion
+        .copy(rig.pelvis.quaternion)
+        .multiply(rig.spine.quaternion)
+        .multiply(rig.chest.quaternion)
+        .slerp(upper.quaternion, 0.44 + 0.19 * open);
     }
   }
   if (!bare)
@@ -2119,7 +2336,7 @@ export function warrior(
     grips,
     id,
     hero,
-    hero,
+    rig,
     second,
   };
 }

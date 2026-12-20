@@ -1,3 +1,5 @@
+import { profiles, attackWindow } from "./animation/profiles.js";
+import { travel } from "./animation/evade.js";
 import { roster } from "./roster.js";
 import {
   sample,
@@ -15,65 +17,25 @@ const angle = (x) => Math.atan2(Math.sin(x), Math.cos(x));
 const target = (f, b) => Math.atan2(b.x - f.x, b.z - f.z);
 import { settings } from "./tuning.js";
 // Fixed-step duel simulation. Positive z points towards the viewer.
+// damage, reach, pace, guard, step, invulnerability, parry
 export const weapons = [
-  {
-    name: "赤鬼",
-    damage: 19,
-    wind: 0.48,
-    recovery: 0.5,
-    reach: 2.02,
-    pace: 1.82,
-    guard: 0.96,
-    evade: 0.54,
-    step: 1.25,
-    inv: 0.29,
-    perfect: 0.145,
-  },
-  {
-    name: "雪月",
-    damage: 13,
-    wind: 0.3,
-    recovery: 0.32,
-    reach: 1.74,
-    pace: 2.65,
-    guard: 0.56,
-    evade: 0.36,
-    step: 1.52,
-    inv: 0.245,
-    perfect: 0.125,
-  },
-];
-for (const [
-  i,
+  [19, 2.02, 1.456, 0.96, 1.25, 0.304, 0.145],
+  [13, 1.74, 2.12, 0.56, 1.52, 0.269, 0.125],
+  [10, 1.44, 2.352, 0.46, 1.56, 0.256, 0.112],
+  [15, 2.35, 1.632, 0.68, 1.27, 0.283, 0.127],
+  [17, 2.19, 1.56, 0.87, 1.28, 0.285, 0.137],
+  [14, 1.83, 1.944, 0.62, 1.36, 0.268, 0.13],
+].map(([damage, reach, pace, guard, step, inv, perfect], i) => ({
+  ...roster[i],
+  ...profiles[i],
   damage,
-  wind,
-  recovery,
   reach,
   pace,
   guard,
-  evade,
   step,
   inv,
   perfect,
-] of [
-  [2, 10, 0.248, 0.285, 1.44, 2.94, 0.46, 0.33, 1.56, 0.217, 0.112],
-  [3, 15, 0.41, 0.48, 2.35, 2.04, 0.68, 0.5, 1.27, 0.26, 0.127],
-  [4, 17, 0.445, 0.49, 2.19, 1.95, 0.87, 0.485, 1.28, 0.26, 0.137],
-  [5, 14, 0.365, 0.41, 1.83, 2.43, 0.62, 0.4, 1.36, 0.24, 0.13],
-])
-  weapons[i] = {
-    damage,
-    wind,
-    recovery,
-    reach,
-    pace,
-    guard,
-    evade,
-    step,
-    inv,
-    perfect,
-  };
-roster.forEach((r, i) => Object.assign(weapons[i], r));
+}));
 export const maxHP = 120;
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n)),
   distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -218,7 +180,10 @@ function decide(f, button, x, z, emit) {
     } else if (inWindFeint && (button === "block" || button === "dodge")) {
       // 2. Attack wind-up feint: Forward+Block -> 破勢撞擊 (bash), Block -> 收刀見切, Dir+Dodge -> 殘影變步
       blendSnap = snapshot(f);
-      f.posture = Math.min(95, f.posture + (button === "block" && x > 0.45 ? 8 : 10));
+      f.posture = Math.min(
+        95,
+        f.posture + (button === "block" && x > 0.45 ? 8 : 10),
+      );
       f.feints++;
       if (button === "block" && x > 0.45) {
         f.feintTag = "破勢變招";
@@ -268,8 +233,13 @@ function decide(f, button, x, z, emit) {
         ["cut", "sweep", "thrust", "dashCut", "bash", "follow"].includes(
           f.style,
         );
-      const lead = hitChain ? 0.155 : cancelLead(f);
+      const finishLead =
+        f.action === "attack"
+          ? Math.max(0, f.total - attackWindow(f).end - attackWindow(f).hold)
+          : Infinity;
+      const lead = Math.min(finishLead, hitChain ? 0.155 : cancelLead(f));
       if (f.age + 1e-8 < f.total - lead) return false;
+      blendSnap = snapshot(f);
       finish(f);
     }
   }
@@ -280,26 +250,34 @@ function decide(f, button, x, z, emit) {
       f.power > 0 && forcedStyle !== "bash"
         ? "special"
         : forcedStyle || dirAttack(x, z, f.chain, f.chainStep);
+    if (!blendSnap && (f.deflect > 0 || f.still >= 0.48))
+      blendSnap = snapshot(f);
     f.style = style;
     f.counterSource = style === "special" ? f.powerSource : null;
     f.attacks++;
     const [wind, recovery, range, advance, mult] = {
-      special: [0.205, 0.5, 2.22, 2.15, 1.72],
-      finisher: [w.wind * 0.92, w.recovery + 0.12, w.reach + 0.16, 0.7, 1.42],
-      sweep: [w.wind + 0.052, w.recovery, w.reach - 0.1, 0.28, 0.96],
-      thrust: [w.wind + 0.04, w.recovery + 0.095, w.reach + 0.1, 0.88, 0.94],
-      retreat: [w.wind * 0.74, w.recovery, w.reach, f.hero === 3 ? -0.58 : -0.44, 0.84],
-      follow: [w.wind * 0.78, w.recovery + 0.04, w.reach + 0.05, 0.36, 1.15],
+      special: [0.273, 0.66, 2.22, 2.15, 1.72],
+      finisher: [w.wind * 0.92, w.recovery + 0.16, w.reach + 0.16, 0.7, 1.42],
+      sweep: [w.wind + 0.069, w.recovery, w.reach - 0.1, 0.28, 0.96],
+      thrust: [w.wind + 0.053, w.recovery + 0.126, w.reach + 0.1, 0.88, 0.94],
+      retreat: [
+        w.wind * 0.74,
+        w.recovery,
+        w.reach,
+        f.hero === 3 ? -0.84 : -0.44,
+        0.84,
+      ],
+      follow: [w.wind * 0.78, w.recovery + 0.053, w.reach + 0.05, 0.36, 1.15],
       cut: [w.wind, w.recovery, w.reach, 0.26, 1],
       dashCut: [w.wind * 0.68, w.recovery * 0.92, w.reach + 0.04, 0.68, 0.96],
-      bash: [f.id ? 0.21 : 0.24, 0.34, 1.48, 0.96, 0.28],
+      bash: [f.id ? 0.28 : 0.32, 0.45, 1.48, 0.96, 0.28],
     }[style];
     f.draw = f.hero === 5 && style === "cut" && !fastFeint && f.still >= 0.5;
     const feintMult = fastFeint ? 0.74 : 1;
     f.wind =
       wind * feintMult -
-      (f.draw ? 0.118 : 0) -
-      (f.hero === 3 && style === "thrust" ? 0.068 : 0);
+      (f.draw ? 0.157 : 0) -
+      (f.hero === 3 && style === "thrust" ? 0.09 : 0);
     f.rangeHint =
       range +
       (f.hero === 2 ? 0.37 : 0.71) +
@@ -312,16 +290,15 @@ function decide(f, button, x, z, emit) {
       (fastFeint && advance > 0 ? 0.16 : 0) +
       (f.draw ? 0.58 : 0);
     f.damage =
-      style === "bash"
-        ? 4
-        : Math.round(w.damage * mult * (f.draw ? 1.4 : 1));
+      style === "bash" ? 4 : Math.round(w.damage * mult * (f.draw ? 1.4 : 1));
     const keepSoft = f.softFeinted;
     f.power = f.chain = f.chainStep = 0;
     enter(f, "attack", f.wind + recovery);
+
     f.softFeinted = keepSoft;
     if (blendSnap) f.contact = blendSnap;
   } else if (button === "block" && f.cool <= 0) {
-    enter(f, "block", w.guard + 0.21);
+    enter(f, "block", w.guard + 0.26);
     if (blendSnap) f.contact = blendSnap;
   } else if (button === "dodge") {
     let d = Math.hypot(x, z);
@@ -434,7 +411,7 @@ export class Duel {
         ["cut", "follow", "finisher"].includes(b.style);
       this.lastStyle = b.style;
       this.repetition = predictable ? Math.min(4, this.repetition + 1) : 0;
-      this.reaction = [0.286, 0.168, 0.124][this.level] + this.rng() * 0.089;
+      this.reaction = [0.355, 0.216, 0.156][this.level] + this.rng() * 0.089;
     }
     if (
       b.action !== "attack" &&
@@ -606,6 +583,10 @@ export class Duel {
   }
   update(f, b, x, z, dt) {
     f.age += dt;
+    if (f.guardAge != null && (f.guardAge += dt) > 0.26) {
+      f.guardAge = null;
+      f.guardForce = 0;
+    }
     f.still = f.action === "idle" && Math.hypot(x, z) < 0.1 ? f.still + dt : 0;
     for (let k of ["cool", "power", "chain", "deflect", "comboTimer"])
       f[k] = Math.max(0, f[k] - dt);
@@ -613,7 +594,12 @@ export class Duel {
     if (f.chain <= 0) f.chainStep = 0;
     if (f.action === "idle" && f.posture > 0)
       f.posture = Math.max(0, f.posture - 15 * dt);
-    if (f.action !== "idle" && f.age >= f.total) finish(f);
+    if (f.action !== "idle" && f.age >= f.total) {
+      const previous =
+        f.action === "dodge" && f.total < f.w.evade ? snapshot(f) : null;
+      finish(f);
+      if (previous) f.contact = previous;
+    }
     if (f.action === "attack" && f.style === "special" && !f.burst) {
       f.burst = true;
       this.emit("release", f, b);
@@ -665,7 +651,7 @@ export class Duel {
       }
     } else if (f.action === "attack") {
       basis = f.yaw;
-      const span = f.id ? 0.132 : 0.174,
+      const span = Math.min(f.wind, f.id ? 0.21 : 0.27),
         p = (f.age - f.wind + span) / span;
       if (p > 0 && p < 1) {
         forward = (f.advance * Math.sin(Math.PI * p) * Math.PI) / (2 * span);
@@ -696,7 +682,7 @@ export class Duel {
       }
     } else if (f.action === "dodge") {
       const u = f.age / f.w.evade,
-        v = ((f.w.step * Math.PI) / (2 * f.w.evade)) * Math.sin(Math.PI * u);
+        v = (f.w.step * (travel(u) - travel(u - dt / f.w.evade))) / dt;
       if (!f.path) {
         f.path = true;
         f.passing =
@@ -705,7 +691,7 @@ export class Duel {
         f.orbitGap = distance(f, b);
       }
       if (f.passing) {
-        const q = (1 - Math.cos(Math.PI * u)) * 0.5;
+        const q = travel(u);
         const phi =
           f.orbitStart +
           Math.sign(f.dz) * q * (f.hero === 2 ? 2.88 : f.id ? 2.52 : 2.26);
@@ -765,6 +751,8 @@ export class Duel {
       b.powerSource = blocking ? "parry" : "dodge";
       b.parries++;
       if (blocking) {
+        b.guardAge = 0;
+        b.guardForce = 0.58;
         b.posture = Math.max(0, b.posture - 36);
         a.posture = Math.min(99, a.posture + 36);
       }
@@ -805,7 +793,13 @@ export class Duel {
         this.emit("guardBreak", a, b);
       } else {
         if (a.style !== "bash") a.bound = a.age;
-        push(b, a, a.style === "bash" ? 5.2 : 3.25, hit);
+        b.guardAge = 0;
+        b.guardForce = a.style === "bash" ? 1.25 : a.id ? 0.8 : 1;
+        const distance = a.style === "bash" ? 0.195 : a.id ? 0.085 : 0.15;
+        push(b, a, 1, hit);
+        const scale = (distance * 9.6) / (Math.hypot(b.pushX, b.pushZ) || 1);
+        b.pushX *= scale;
+        b.pushZ *= scale;
         this.emit("guard", b, a);
       }
     } else {
@@ -855,11 +849,9 @@ export class Duel {
               (a.style === "finisher" ? 16 : 0)),
       );
       if (armored && b.hp > 0) {
-        if (a.hero === 3 || a.hero === 4) a.bound = a.age;
         b.hitPart = "霸體";
         this.emit("armorHit", a, b, dmg);
       } else {
-        if (a.hero === 3 || a.hero === 4) a.bound = a.age;
         push(
           b,
           a,
@@ -962,8 +954,8 @@ export class Duel {
     for (const f of this.players) {
       f.vx = (f.x - f.oldX) / dt;
       f.vz = (f.z - f.oldZ) / dt;
-      plant(f, dt, settings["size" + f.id]);
-      if (active(f) && !f.swung) {
+      plant(f, dt, settings["size" + f.id] * f.w.size);
+      if (f.action === "attack" && !f.swung && f.age >= attackWindow(f).start) {
         f.swung = true;
         this.emit("swing", f, f === p ? e : p);
       }
@@ -973,8 +965,8 @@ export class Duel {
         (f) =>
           f.action === "attack" &&
           !f.resolved &&
-          f.age >= f.wind - 0.112 &&
-          f.age < f.wind + 0.092,
+          f.age >= attackWindow(f).start - 0.017 &&
+          f.age <= attackWindow(f).end + 0.017,
       )
     ) {
       for (const f of this.players) {

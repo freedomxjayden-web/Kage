@@ -65,7 +65,9 @@ for (const rng of [0, 0.99]) {
 const draw = new Duel(5);
 for (let i = 0; i < 65; i++) draw.step(dt, 0, 0, false);
 draw.input("attack");
-assert.ok(draw.p.draw && draw.p.damage > 17 && draw.p.wind < 0.3);
+assert.ok(
+  draw.p.draw && draw.p.damage > 17 && draw.p.wind < draw.p.w.wind * 0.7,
+);
 const tape = new Tape();
 for (let i = 0; i < 701; i++) {
   draw.step(dt, 0, 0, false);
@@ -137,7 +139,7 @@ for (const { hero } of roster) {
 for (let k = 0; k < 3; k++)
   for (let i = 0; i < 6; i++) {
     let good = [];
-    for (const j of [[12], [42], [34]][k]) {
+    for (const j of [[8], [63], [56]][k]) {
       let ok = false;
       const g = new Duel(
         i,
@@ -157,7 +159,7 @@ for (let k = 0; k < 3; k++)
       const { p, e } = g;
       e.x = [2.72, 1.76, 1.96][k] / 2;
       p.x = -e.x;
-      for (let t = -78; t < 212; t++) {
+      for (let t = -78; t < 322; t++) {
         if (t === 0) startDrillAttack(g, k);
         if (t === j && k !== 0)
           g.input(k === 1 ? "block" : "dodge", 0, k === 2 ? 1 : 0);
@@ -210,13 +212,13 @@ for (let k = 0; k < 3; k++)
   // 3. Dodge-cancel slash: forward/side dodge -> dashCut, back dodge -> retreat
   const dc = new Duel(1);
   dc.input("dodge", 1, 0);
-  for (let i = 0; i < 20; i++) dc.step(dt, 0, 0, false);
+  for (let i = 0; i < 24; i++) dc.step(dt, 0, 0, false);
   dc.input("attack", 0, 0);
   assert.equal(dc.p.style, "dashCut");
 
   const bc = new Duel(1);
   bc.input("dodge", -1, 0);
-  for (let i = 0; i < 20; i++) bc.step(dt, 0, 0, false);
+  for (let i = 0; i < 24; i++) bc.step(dt, 0, 0, false);
   bc.input("attack", 0, 0);
   assert.equal(bc.p.style, "retreat");
 

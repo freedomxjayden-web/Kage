@@ -13,11 +13,12 @@ function pair(id = 0, d = 1.42) {
   return g;
 }
 for (let id of [0, 1]) {
-  let g = pair(id);
+  // Choose the middle of the blade rather than the hilt damage zone.
+  let g = pair(id, 2.05);
   g.input("attack");
-  run(g, 0.65);
+  run(g, g.p.wind + 0.06);
   assert.equal(g.e.hp, 120 - weapons[id].damage);
-  run(g, g.p.total - 0.6);
+  run(g, g.p.total - g.p.age + 0.05);
   g.input("attack");
   assert.equal(g.p.style, "follow");
   g = pair(id, 3.5);
@@ -30,13 +31,13 @@ for (let id of [0, 1]) {
   assert.ok(g.e.hp < 120);
   g = pair(id);
   g.input("attack", -1);
-  run(g, 0.53);
+  run(g, g.p.wind + 0.05);
   assert.ok(g.p.x < -0.3);
   g = pair(id);
   g.e.z = 0.82;
   run(g, 0.2);
   g.input("attack", 1);
-  run(g, 0.65);
+  run(g, g.p.wind + 0.06);
   assert.ok(g.e.hp < 120);
   // After the weapon commits, the same lateral displacement clears a thrust but not a sweep.
   for (const sign of [-1, 1])
@@ -92,7 +93,7 @@ for (let id of [0, 1]) {
   assert.equal(g.result, 1);
   g = pair(id);
   g.input("dodge");
-  run(g, 0.4);
+  run(g, 0.52);
   assert.equal(g.p.action, id === 0 ? "dodge" : "idle");
 }
 let seed = 2347;
@@ -169,11 +170,11 @@ for (const id of [0, 1]) {
   g.input("dodge");
   assert.equal(g.p.action, "dodge");
   settings.buffer = defaults.buffer;
-  assert.equal(freezeTime("hit", g.p), id ? 0.05 : 0.095);
-  assert.equal(freezeTime("guard", g.p), 0.042);
-  assert.equal(freezeTime("parry", g.p), 0.14);
-  assert.equal(freezeTime("perfectDodge", g.p), 0.14);
-  assert.ok(Math.abs(freezeTime("hit", { style: "special" }) - 0.145) < 1e-6);
+  assert.equal(freezeTime("hit", g.p), id ? 0.065 : 0.095);
+  assert.equal(freezeTime("guard", g.p), 0.075);
+  assert.equal(freezeTime("parry", g.p), 0.11);
+  assert.equal(freezeTime("perfectDodge", g.p), 0.11);
+  assert.ok(Math.abs(freezeTime("hit", { style: "special" }) - 0.12) < 1e-6);
   const burst = pair(id);
   burst.p.power = 1;
   burst.input("attack");

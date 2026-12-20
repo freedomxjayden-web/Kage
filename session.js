@@ -206,5 +206,8 @@ export function startDrillAttack(g, k) {
   const e = g.e;
   g.input("attack", +(k === 0), +(k === 2), e);
   if (k === 0) e.cueLead = e.wind;
-  if (k === 2) e.total += 0.45;
+  if (k === 2) {
+    e.total += 0.68;
+    e.cueLead = 0.191;
+  }
 }

@@ -137,8 +137,17 @@ export function effects(scene, actors, camera, rim) {
       blending: T.AdditiveBlending,
     }),
   );
-  iaiCue.visible = false;
-  group.add(outline, otherCue, otherOutline, iaiCue);
+  // Crimson-gold apex anticipation glint during "定勢" (重擊／終結蓄滿殺氣一閃)
+  const poiseCue = new T.Sprite(
+    new T.SpriteMaterial({
+      map,
+      color: new T.Color(9.5, 4.4, 1.1),
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+    }),
+  );
+  iaiCue.visible = poiseCue.visible = false;
+  group.add(outline, otherCue, otherOutline, iaiCue, poiseCue);
 
   const streak = new T.OctahedronGeometry(1),
     leaf = new T.IcosahedronGeometry(1, 0);
@@ -240,7 +249,11 @@ export function effects(scene, actors, camera, rim) {
   }
   let decalIdx = 0;
 
-  let elapsed = 1,
+  let punchDegrees = 0,
+    decay = 0.18,
+    axisX = 1,
+    axisY = 0.48,
+    elapsed = 1,
     weight = 0,
     sign = 1,
     ink = 0,
@@ -253,6 +266,7 @@ export function effects(scene, actors, camera, rim) {
     ghost.forEach((g) => g.reset());
     was.fill(false);
     last.fill(0);
+    punchDegrees = 0;
     ink = dark = weight = flashLife = echoTimer = 0;
     flashLight.intensity = 0;
     shade.style.opacity = 0;
@@ -262,6 +276,7 @@ export function effects(scene, actors, camera, rim) {
       cue.visible =
       outline.visible =
       iaiCue.visible =
+      poiseCue.visible =
         false;
     for (const p of [...pool, ...waves, ...arcs, ...decals]) {
       p.mesh.visible = false;
@@ -357,7 +372,15 @@ export function effects(scene, actors, camera, rim) {
       dark = 0.56;
       const pos = new V(f.x, 1.15, f.z);
       triggerFlash(pos, f.id ? 0x66e8ff : 0xff8a30, 24, 0.34);
-      spawnArc(pos, f.yaw, Math.PI * 0.5, 0, f.id ? "cyan" : "gold", 1.95, 0.65);
+      spawnArc(
+        pos,
+        f.yaw,
+        Math.PI * 0.5,
+        0,
+        f.id ? "cyan" : "gold",
+        1.95,
+        0.65,
+      );
       burst("leaf", pos, 16, f.id ? "cyan" : "crimson", 1.35);
       ghost[f.renderIndex].show(0.42);
       return;
@@ -407,7 +430,15 @@ export function effects(scene, actors, camera, rim) {
         burst("dust", new V(f.x, 0.08, f.z), 8, "cyan", 1.3);
       } else if (f.hero === 4 && (finisher || f.style === "sweep")) {
         // 不動 八方風／山嵐橫掃: sweeping 360° golden-jade vortex
-        spawnArc(pos, f.yaw, Math.PI * 0.5, 0, "gold", finisher ? 2.1 : 1.65, 1.4);
+        spawnArc(
+          pos,
+          f.yaw,
+          Math.PI * 0.5,
+          0,
+          "gold",
+          finisher ? 2.1 : 1.65,
+          1.4,
+        );
         burst("leaf", pos, 14, "gold", 1.5);
       }
       return;
@@ -423,7 +454,8 @@ export function effects(scene, actors, camera, rim) {
       finisher = kind === "hit" && f.style === "finisher",
       special = kind === "hit" && f.style === "special";
 
-    if (parry || guardBreak || special) ink = 0.22;
+    if (parry || guardBreak || special || finisher)
+      ink = Math.max(ink, parry || guardBreak || special ? 0.28 : 0.18);
     if (dodge) ghost[f.renderIndex].show(0.4);
     const pos = dodge ? new V(f.origin.x, 0.1, f.origin.z) : f.impact.at;
     const palette =
@@ -452,9 +484,22 @@ export function effects(scene, actors, camera, rim) {
       parry || special || guardBreak ? 1.38 : finisher ? 1.22 : 1.0,
     );
 
-    if (parry || clash || guardBreak || special || finisher || (!f.id && kind === "hit")) {
+    if (
+      parry ||
+      clash ||
+      guardBreak ||
+      special ||
+      finisher ||
+      (!f.id && kind === "hit")
+    ) {
       burst("leaf", pos, !f.id && !finisher ? 8 : 14, palette, 1.35);
-      burst("dust", new V(pos.x, 0.06, pos.z), !f.id ? 16 : 10, palette, !f.id ? 1.6 : 1.35);
+      burst(
+        "dust",
+        new V(pos.x, 0.06, pos.z),
+        !f.id ? 16 : 10,
+        palette,
+        !f.id ? 1.6 : 1.35,
+      );
     }
 
     // Dynamic 3D impact lighting
@@ -542,6 +587,23 @@ export function effects(scene, actors, camera, rim) {
                 : f.id
                   ? 0.36
                   : 1.08;
+    const attacker = guard || parry ? b : f;
+    const vertical =
+      attacker.hero === 0 &&
+      !["sweep", "retreat", "thrust"].includes(attacker.style);
+    axisX = vertical ? 0.39 : attacker.style === "thrust" ? 0.36 : 1;
+    axisY = vertical ? 1 : attacker.style === "thrust" ? 0.25 : 0.42;
+    [punchDegrees, decay] = guard
+      ? [-0.65, 0.13]
+      : parry || clash
+        ? [2.4, 0.24]
+        : dodge
+          ? [0.95, 0.16]
+          : finisher || special || guardBreak
+            ? [3.6, 0.32]
+            : attacker.id
+              ? [0.9, 0.14]
+              : [2.2, 0.21];
     elapsed = 0;
     sign = f.slot ? -1 : 1;
   }
@@ -579,8 +641,24 @@ export function effects(scene, actors, camera, rim) {
     if (iai) {
       const a = actors[iai.renderIndex];
       iaiCue.position.copy(point(a.grips[1]));
-      const pulse = 0.34 + 0.14 * Math.sin(t * 14);
+      const pulse = 0.38 + 0.16 * Math.sin(t * 15);
       iaiCue.scale.setScalar(pulse);
+    }
+    // Apex anticipation glint right at blade tip during heavy / finisher / special "定勢" coil hold
+    const poised = players?.find(
+      (f) =>
+        f.action === "attack" &&
+        !f.swung &&
+        f.age >= f.wind - 0.19 &&
+        f.age < f.wind - 0.05 &&
+        (!f.id || ["finisher", "special", "bash"].includes(f.style)),
+    );
+    poiseCue.visible = !!poised && !settings.noFlash;
+    if (poiseCue.visible) {
+      const a = actors[poised.renderIndex];
+      poiseCue.position.copy(point(a.tip));
+      const pFrac = sat((poised.age - (poised.wind - 0.19)) / 0.14);
+      poiseCue.scale.setScalar(0.24 + 0.34 * Math.sin(Math.PI * pFrac));
     }
     function showCue(cue, outline, enemy) {
       cue.visible = enemy?.action === "attack" && enemy.cued && !enemy.swung;
@@ -679,21 +757,20 @@ export function effects(scene, actors, camera, rim) {
       d.mesh.material.opacity = Math.min(1, d.life / 2.2) * (0.55 + glow * 0.4);
     }
 
-    const shake =
-      reduced.matches || settings.steady
-        ? 0
-        : weight * Math.exp(-13 * elapsed) * 0.026 * settings.shake;
+    const u = Math.min(1, elapsed / decay);
+    const reducedMotion = reduced.matches || settings.steady;
+    const shake = reducedMotion
+      ? 0
+      : weight * (1 - u) ** 2 * 0.034 * settings.shake;
     return {
-      x: sign * shake * Math.cos(86 * elapsed),
-      y: shake * 0.48 * Math.sin(105 * elapsed),
+      x: sign * axisX * shake * Math.cos(86 * elapsed),
+      y: axisY * shake * Math.sin(105 * elapsed),
       dim: 1 - 0.56 * bloom,
-      punch:
-        reduced.matches || settings.steady
-          ? 0
-          : settings.zoom *
-            weight *
-            (1 - Math.exp(-elapsed * 65)) *
-            Math.exp(-elapsed * 7.2),
+      punch: reducedMotion
+        ? 0
+        : punchDegrees *
+          (settings.zoom / 0.028) *
+          Math.sin(Math.PI * Math.sqrt(u)) ** 2,
     };
   }
 

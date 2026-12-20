@@ -447,10 +447,10 @@ function feedback(kind, f, b, damage) {
         (kind === "parry" ? "完美格擋" : "完美閃避"),
       1.02,
     );
-    slow = 0.52;
+    slow = 0.20;
   } else if (kind === "guardBreak") {
     message((isPlayer ? "" : isLocal() ? "二人・" : "對手・") + "破防！", 0.96);
-    slow = 0.38;
+    slow = 0.17;
   } else if (kind === "armorHit") {
     message((isPlayer ? "對手・" : "") + "霸體硬抗  −" + damage, 0.68);
   } else if (kind === "hit") {
@@ -484,14 +484,14 @@ function feedback(kind, f, b, damage) {
         comboTag,
       f.style === "finisher" || f.style === "special" ? 0.92 : 0.68,
     );
-    if (f.style === "finisher" || f.style === "special") slow = 0.24;
+    if (f.style === "finisher" || f.style === "special") slow = 0.14;
     else $("feedback").dataset.side = b.slot;
   } else {
     message(
       kind === "clash" ? "拼刀！" : kind === "guard" ? "格擋" : "閃避",
       kind === "clash" ? 0.62 : 0.48,
     );
-    if (kind === "clash") slow = Math.max(slow, 0.18);
+    if (kind === "clash") slow = Math.max(slow, 0.09);
   }
   if (kind === "miss") {
     sfx.combat(kind, f, b, pan);
@@ -981,7 +981,7 @@ function play(dt) {
     duel.input(...pending2);
     pending2 = null;
   }
-  const d = ready > 0 ? 0 : usable * (slow > 0 ? 0.39 : 1);
+  const d = ready > 0 ? 0 : usable - Math.min(usable,slow)*.38;
   slow = Math.max(0, slow - usable);
   acc += d;
   let stepped = 0;
@@ -1039,15 +1039,7 @@ function posePlayers(stepped, game = duel) {
     const actor = cast[f.renderIndex];
     if (playhead < 0) fx.beforePose(f, stepped);
     actor.root.visible = true;
-    const jitter =
-      !settings.steady && stop > 0 && (f.action === "hurt" || f.bound)
-        ? Math.sin(time * 165 + f.id * 2) * 0.015 * Math.min(1, stop * 18)
-        : 0;
-    actor.root.position.set(
-      f.x + jitter * Math.cos(f.yaw),
-      0,
-      f.z - jitter * Math.sin(f.yaw),
-    );
+    actor.root.position.set(f.x,0,f.z);
     actor.root.rotation.y = f.yaw;
     actor.pose(
       poseTime,

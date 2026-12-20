@@ -1,3 +1,4 @@
+import { attackWindow } from "./animation/profiles.js";
 import { Group, Vector3 } from "three";
 import { warrior, bladeProfiles } from "./models.js";
 const V = Vector3;
@@ -14,7 +15,7 @@ export function sample(f, time) {
   rig.pose(time, f);
   root.updateMatrixWorld(true);
   const scale = root.scale.x,
-    hip = point(body),
+    hip = point(rig.rig.pelvis),
     neck = point(head);
   const chest = new V(0, 0.48, 0).applyMatrix4(body.matrixWorld);
   const flesh = [
@@ -122,8 +123,8 @@ export function swept(A, B, oldA = A, oldB = B) {
   }
 }
 export const opens = (f) =>
-  f.wind - (f.style === "thrust" ? 0.035 : f.id ? 0.062 : 0.085);
-export const closes = (f) => f.wind + (f.id ? 0.059 : 0.079);
+  f.wind - (f.style === "thrust" ? 0.035 : attackWindow(f).duration * 0.36);
+export const closes = (f) => attackWindow(f).end;
 export const active = (f) =>
   f.action === "attack" &&
   !f.resolved &&

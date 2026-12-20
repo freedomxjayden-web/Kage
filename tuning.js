@@ -1,28 +1,29 @@
 // Durations presented to players in milliseconds. Simulation uses seconds.
 export const defaults = Object.freeze({
-  light: 50,
+  light: 65,
   heavy: 95,
-  guard: 42,
-  perfect: 140,
-  special: 145,
+  clash: 100,
+  guard: 75,
+  perfect: 110,
+  special: 120,
   buffer: 180,
   trail: 0.78,
   shake: 0.84,
   zoom: 0.028,
   size0: 1.08,
   size1: 1.0,
-  head0: 0.81,
-  head1: 0.78,
-  shoulder0: 1.08,
-  shoulder1: 0.86,
-  legs0: 1.06,
-  legs1: 1.085,
+  head0: 0.85,
+  head1: 0.83,
+  shoulder0: 1.12,
+  shoulder1: 0.98,
+  legs0: 1.04,
+  legs1: 1.055,
 });
 export const settings = { ...defaults };
 export function freezeTime(kind, f) {
   const type =
     kind === "clash"
-      ? "heavy"
+      ? "clash"
       : kind === "guard"
         ? "guard"
         : kind === "parry" || kind === "perfectDodge" || kind === "guardBreak"
@@ -82,12 +83,13 @@ export function installPanel() {
   group("命中定格");
   for (let [key, title] of Object.entries({
     light: "輕裝",
-    heavy: "重裝／拼刀",
+    heavy: "重裝",
+    clash: "拼刀",
     guard: "普通格擋",
     perfect: "完美防守",
     special: "特殊命中",
   }))
-    slider(key, title, 0, 200);
+    slider(key, title, 60, 120);
   group("操作與畫面");
   slider("buffer", "輸入緩衝", 0, 250);
   slider("trail", "刀光透明度", 0, 1, 0.01);

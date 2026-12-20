@@ -17,13 +17,13 @@ await page.addInitScript(() => {
 try {
   await page.goto(url);
   await page.waitForTimeout(600);
-  assert.match(await page.title(), /V7.1/);
+  assert.match(await page.title(), /V8.0/);
   await page.locator("#fight").tap();
   await page.locator("#rotatePrompt").waitFor({ state: "visible" });
   const clock = await page.locator("#timer").innerText();
   await page.waitForTimeout(450);
   assert.equal(await page.locator("#timer").innerText(), clock);
-  await page.screenshot({ path: "output/playwright/v71-rotate.jpg" });
+  await page.screenshot({ path: "output/playwright/v80-rotate.jpg" });
   await page.setViewportSize({ width: 844, height: 390 });
   await page.locator("#rotatePrompt").waitFor({ state: "hidden" });
   await page.waitForTimeout(1600);
@@ -71,7 +71,7 @@ try {
     type: "touchEnd",
     touchPoints: [],
   });
-  await page.screenshot({ path: "output/playwright/v71-landscape.jpg" });
+  await page.screenshot({ path: "output/playwright/v80-landscape.jpg" });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator("#rotatePrompt").waitFor({ state: "visible" });
   const paused = await page.locator("#timer").innerText();
@@ -83,12 +83,12 @@ try {
   await page.setViewportSize({ width: 844, height: 390 });
   await page.locator("#wind").tap();
   await page.waitForTimeout(500);
-  await page.screenshot({ path: "output/playwright/v71-face.jpg" });
+  await page.screenshot({ path: "output/playwright/v80-face.jpg" });
   await page.setViewportSize({width:1280,height:800});
   await page.locator("#void").tap();await page.waitForTimeout(600);
-  await page.screenshot({path:"output/playwright/v71-mushin.jpg"});
+  await page.screenshot({path:"output/playwright/v80-mushin.jpg"});
   assert.deepEqual(errors, []);
-  console.log("V7.1 mobile checks passed", url, bounds);
+  console.log("V8.0 mobile checks passed", url, bounds);
 } finally {
   await browser.close();
 }

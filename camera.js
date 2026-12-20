@@ -13,7 +13,8 @@ export function director(camera) {
     shoulder = 0,
     shot = 0,
     actor = 1,
-    turn = 0;
+    turn = 0,
+    tension = 0;
   const reduced = globalThis.matchMedia?.(
     "(prefers-reduced-motion: reduce)",
   ).matches;
@@ -22,25 +23,34 @@ export function director(camera) {
     centre.set(0, 1, 0);
     distance = 6;
     side = 1;
-    roll = closer = shoulder = shot = turn = 0;
+    roll = closer = shoulder = shot = turn = tension = 0;
   }
   function event(kind, f, b) {
     if (reduced || settings.steady) return;
-    if (kind === "parry" || kind === "clash" || kind === "guardBreak") {
+    if (["parry", "clash", "guardBreak", "guard"].includes(kind)) {
       roll =
         (f.slot ? 1 : -1) *
-        (kind === "guardBreak" ? 0.078 : kind === "parry" ? 0.062 : 0.052);
-      closer =
-        kind === "guardBreak" ? 0.155 : kind === "parry" ? 0.135 : 0.115;
+        (kind === "guard"
+          ? 0.012
+          : kind === "guardBreak"
+            ? 0.062
+            : kind === "parry"
+              ? 0.044
+              : 0.036);
+      if (kind !== "guard")
+        closer = Math.max(
+          closer,
+          kind === "guardBreak" ? 0.115 : kind === "parry" ? 0.085 : 0.072,
+        );
     }
     if (kind === "hit" && f.style === "finisher") {
-      roll = (f.slot ? 1 : -1) * 0.045;
-      closer = Math.max(closer, 0.11);
+      roll = (f.slot ? 1 : -1) * 0.036;
+      closer = Math.max(closer, 0.068);
     }
     if (kind === "release" || (kind === "hit" && !b.hp)) {
-      shot = kind === "release" ? 0.58 : 0.98;
+      shot = kind === "release" ? 0.62 : 1.05;
       actor = (f.slot ? -1 : 1) * side;
-      closer = 0.125;
+      closer = Math.max(closer, kind === "release" ? 0.095 : 0.115);
     }
   }
   // Keep the action line continuous across ±π. A close passing dodge lets
@@ -63,8 +73,19 @@ export function director(camera) {
     shot = Math.max(0, shot - dt);
     shoulder +=
       ((shot > 0 ? actor : 0) - shoulder) * ease(shot > 0 ? 9 : 5.5, dt);
-    closer *= Math.exp(-dt * 5);
-    roll *= Math.exp(-dt * 6);
+    closer *= Math.exp(-dt * 4.6);
+    roll *= Math.exp(-dt * 5.6);
+    // Ghost-of-Tsushima standoff tension: lower angle & subtly tighten lens inside lethal blade range
+    const poised =
+      (p.hero === 5 && p.still >= 0.45) ||
+      (e.hero === 5 && e.still >= 0.45) ||
+      (p.action === "attack" && p.age < p.wind) ||
+      (e.action === "attack" && e.age < e.wind);
+    const desiredTension =
+      p.hp && e.hp
+        ? clamp((2.75 - gap) / 1.3, 0, 1) * (poised ? 1 : 0.72)
+        : 0;
+    tension += (desiredTension - tension) * ease(4.2, dt);
     const angle =
       axis +
       0.39 * (1 - Math.abs(shoulder)) +
@@ -74,7 +95,11 @@ export function director(camera) {
       relative = line - angle;
     const lateral = gap * Math.abs(Math.cos(relative)),
       depth = gap * Math.abs(Math.sin(relative));
-    const tilt = 0.105 + 0.04 * Math.abs(shoulder) + 0.038 * turn;
+    const tilt =
+      0.108 -
+      (reduced || settings.steady ? 0 : 0.026 * tension) +
+      0.04 * Math.abs(shoulder) +
+      0.038 * turn;
     const fov = ar < 1 ? 41 : 35;
     const tan = Math.tan((fov * Math.PI) / 360);
     const fit =
@@ -102,10 +127,14 @@ export function director(camera) {
       aim.y + radius * Math.sin(tilt),
       aim.z + radius * Math.cos(angle) * Math.cos(tilt),
     );
-    camera.fov = fov * (1 - closer - pulse.punch);
+    camera.fov =
+      reduced || settings.steady
+        ? fov
+        : fov -
+          clamp(fov * closer + pulse.punch + tension * 1.65, -0.85, 5.2);
     camera.aspect = aspect;
     camera.lookAt(aim);
-    camera.rotateZ(roll);
+    camera.rotateZ(reduced || settings.steady ? 0 : roll);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
   }

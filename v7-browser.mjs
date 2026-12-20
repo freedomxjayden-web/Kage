@@ -57,7 +57,7 @@ const back = async () => {
 try {
   await p.goto(url);
   await step();
-  assert.match(await p.title(), /V7\.[01]/);
+  assert.match(await p.title(), /V8\.0/);
   await click("options");
   await p.locator("#o-flash").uncheck();
   await click("done");
@@ -81,7 +81,7 @@ try {
     await pic("field" + i);
     const full = (await p.locator(".health i").first().boundingBox()).width;
     await p.keyboard.down("ArrowLeft");
-    await step(15);
+    await step(20);
     await p.keyboard.up("ArrowLeft");
     await key("1");
     await step(15);
@@ -159,7 +159,7 @@ try {
   await step(4);
   await pic("v7portrait");
   assert.deepEqual(errors, []);
-  console.log("V7 browser checks passed", url);
+  console.log("V8 browser checks passed", url);
 } finally {
   await browser.close();
 }
