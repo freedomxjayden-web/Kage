@@ -24,23 +24,26 @@ const group = (parent, x = 0, y = 0, z = 0) => {
   parent.add(g);
   return g;
 };
-// Cloth, urushi lacquer, skin, forged steel, blade bevel and gilt hardware.
+// Cloth, urushi lacquer, skin, forged steel, blade bevel, gilt hardware, and stylized eye glint.
 const materials = [
-  [0, 0.87],
-  [0.32, 0.32],
-  [0, 0.56],
-  [0.73, 0.24],
-  [0.49, 0.19],
-  [0.61, 0.29],
-].map(
-  ([metalness, roughness]) =>
-    new T.MeshStandardMaterial({
-      vertexColors: true,
-      metalness,
-      roughness,
-      side: T.DoubleSide,
-    }),
-);
+  ...[
+    [0, 0.87],
+    [0.32, 0.32],
+    [0, 0.56],
+    [0.73, 0.24],
+    [0.49, 0.19],
+    [0.61, 0.29],
+  ].map(
+    ([metalness, roughness]) =>
+      new T.MeshStandardMaterial({
+        vertexColors: true,
+        metalness,
+        roughness,
+        side: T.DoubleSide,
+      }),
+  ),
+  new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }),
+];
 
 // Per-clan dyes are baked into vertex colours, leaving metal and skin independent.
 let dyes;
@@ -262,19 +265,25 @@ function face(parent, H, hero) {
   const b = new Carve(parent);
   const eyes = new Carve(b.joint);
   eyes.joint.name = "Eyes";
-  // Sculpted adult samurai cranium, high cheekbones, and chiseled tapered jawline
+  // Stylized zero-uncanny-valley samurai heads (Sifu / Ghost of Tsushima / Sekiro aesthetic):
+  // - Helmeted/masked heroes (0 赤鬼, 1 雪月, 2 影鴉, 3 白鶴, 4 不動) use deep obsidian visor shadows + sharp gleaming eye-slits
+  // - 白鶴 (3) pairs his obsidian visor & icy-azure eyes with a sculpted silver-ivory crane war-menpo
+  // - 無心 (5) is a stoic blindfolded Iaido master (crimson silk blindfold + dark ronin collar)
+  const headBase = hero === 5 ? skin : 0x0b090f;
+  const headMat = hero === 5 ? 2 : 0;
   b.shell(
-    skin,
+    headBase,
     [
       [-0.132, 0.026, 0.044, 0.036],
-      [-0.11, 0.052, 0.072, 0.024],
-      [-0.065, 0.077, 0.095, 0.013],
-      [-0.014, 0.091, 0.105, 0.002],
+      [-0.108, 0.052, 0.072, 0.024],
+      [-0.064, 0.076, 0.095, 0.013],
+      [-0.014, 0.09, 0.105, 0.002],
       [0.038, 0.094, 0.103],
       [0.096, 0.076, 0.082],
       [0.124, 0],
     ],
     32,
+    headMat,
   );
   b.shell(
     ink,
@@ -291,202 +300,320 @@ function face(parent, H, hero) {
     0.96,
     tau - 0.96,
   );
-  for (let f of [-1, 1]) {
-    const path = (a) => a.map(([x, y, z]) => [f * x, y, z]);
-    b.stud(skin, 0.092 * f, -0.026, -0.006, 0.014, 0.031, 0.02, 0);
-    // Sharp, intense samurai brow ridge and narrow predator eyes
-    const brow = path([
-      [0.011, 0.022, 0.107],
-      [0.032, 0.027, 0.106],
-      [0.056, 0.029, 0.091],
-      [0.078, 0.022, 0.064],
-    ]);
-    b.stroke(skin, brow, [0.005, 0.008, 0.007, 0.0025], 9);
-    b.stroke(
-      ink,
-      brow.map(([x, y, z]) => [x, y + 0.001, z + 0.006]),
-      [0.0022, 0.0036, 0.003, 0.0005],
-      7,
-    );
-    const lid = path([
-      [0.014, 0.001, 0.106],
-      [0.03, 0.003, 0.106],
-      [0.044, 0.005, 0.101],
-      [0.058, 0.009, 0.094],
-      [0.073, 0.015, 0.075],
-    ]);
-    b.stroke(0x3a231c, lid, [0.0008, 0.0062, 0.0068, 0.0046, 0.0004], 10);
-    eyes.stroke(
-      0xeae2d2,
-      lid.map(([x, y, z]) => [x, y - 0.0008, z + 0.0052]),
-      [0.0004, 0.0038, 0.0044, 0.0028, 0],
-      10,
-    );
-    eyes.stud(
-      H ? 0x6b4123 : hero === 2 ? 0x6a5896 : hero === 5 ? 0x3b444e : 0x3e5964,
-      0.039 * f,
-      0.003,
-      0.114,
-      0.0036,
-      0.0044,
-      0.0024,
-      0,
-      12,
-    );
-    eyes.stud(0x131118, 0.039 * f, 0.003, 0.1168, 0.0021, 0.0036, 0.0014, 0, 12);
-    eyes.stud(0xfff9ec, 0.037 * f, 0.0046, 0.1182, 0.0011, 0.0011, 0.0006, 0);
-    b.stroke(
+
+  if (hero === 5) {
+    // 無心 (寂光流): Sculpted nose bridge + iconic crimson silk blindfold + dark ronin half-collar
+    for (let f of [-1, 1])
+      b.stud(skin, 0.09 * f, -0.024, -0.008, 0.012, 0.028, 0.018, 2);
+    b.shell(
       skin,
-      path([
-        [0.014, -0.006, 0.108],
-        [0.04, -0.005, 0.107],
-        [0.064, 0.004, 0.085],
-      ]),
-      [0.0008, 0.0016, 0.0003],
-      8,
+      [
+        [0.022, 0.007, 0.007, 0.099],
+        [-0.008, 0.009, 0.011, 0.11],
+        [-0.032, 0.012, 0.01, 0.115],
+      ],
+      18,
+      2,
     );
-    b.stroke(
-      0x8b5844,
-      path([
-        [0.018, -0.007, 0.102],
-        [0.046, -0.008, 0.1],
-        [0.075, 0.003, 0.07],
-      ]),
-      [0.0008, 0.0022, 0.0004],
+    // Iconic crimson-lacquer silk blindfold (目隠し) wrapped tightly over the eyes with gold edge trim
+    b.shell(
+      0x8b1616,
+      [
+        [-0.016, 0.103, 0.111, 0.005],
+        [0.002, 0.107, 0.116, 0.005],
+        [0.024, 0.108, 0.116, 0.004],
+        [0.038, 0.104, 0.112, 0.002],
+      ],
+      40,
+      0,
+      ([x, y, z, a], t) => [x, y + 0.005 * cos(t * 2), z, a],
     );
-    if (!H)
+    b.trim(gold, -0.013, 0.104, 0.113, 0.0028, 0.005);
+    b.trim(gold, 0.035, 0.106, 0.114, 0.0028, 0.003);
+    // High charcoal-indigo ronin scarf/collar (襟卷) shielding lower jaw & mouth
+    b.shell(
+      0x1c1e2a,
+      [
+        [-0.168, 0.079, 0.094],
+        [-0.125, 0.088, 0.113, 0.012],
+        [-0.078, 0.101, 0.12, 0.014],
+        [-0.038, 0.106, 0.121, 0.011],
+      ],
+      36,
+      0,
+      ([x, y, z, a], t, j) => [
+        x,
+        y + 0.006 * cos(3 * t + j) + 0.01 * cos(t),
+        z,
+        a * (0.68 + j * 0.11),
+      ],
+    );
+    for (let n = 0; n < 3; n++)
       b.stroke(
-        skin,
-        path([
-          [0.012, 0.014, 0.104],
-          [0.009, -0.008, 0.114],
-          [0.01, -0.035, 0.128],
-        ]),
-        [0.0045, 0.0085, 0.01],
+        n === 0 ? 0x3b4054 : 0x262938,
+        Array.from({ length: 29 }, (_, i) => {
+          const t = (i / 28 - 0.5) * 2.96;
+          return [
+            0.108 * sin(t),
+            -0.044 - n * 0.024 + 0.014 * cos(t * 2 + n * 0.5),
+            0.012 + 0.123 * cos(t),
+          ];
+        }),
+        n ? 0.003 : 0.0042,
+        6,
       );
+  } else {
+    // 赤鬼 (0), 雪月 (1), 影鴉 (2), 白鶴 (3), 不動 (4):
+    // Piercing stylized warrior eye-slits gleaming out of deep obsidian visor shadow!
+    const slitCol =
+      hero === 0
+        ? 0xff9b38 // 赤鬼: burning ember-gold glare
+        : hero === 1
+          ? 0x8ef0ff // 雪月: icy silver-cyan glint under kasa
+          : hero === 2
+            ? 0xe2c4ff // 影鴉: sharp phantom-violet shinobi glare
+            : hero === 3
+              ? 0x80ecff // 白鶴: imperial icy-azure crane glare
+              : 0xffc648; // 不動: fierce temple-gold guardian glare
+    const zOff = hero === 2 ? 0.005 : 0;
+    for (let f of [-1, 1]) {
+      const p = (a) => a.map(([x, y, z]) => [f * x, y, z + zOff]);
+      eyes.stroke(
+        slitCol,
+        p([
+          [0.018, -0.002, 0.11],
+          [0.039, 0.003, 0.109],
+          [0.062, 0.012, 0.096],
+        ]),
+        [0.0012, 0.0045, 0.0015],
+        10,
+        6,
+      );
+      // Bright white-hot pinpoint center highlight
+      eyes.stud(
+        0xffffff,
+        0.039 * f,
+        0.0035,
+        0.114 + zOff,
+        0.006,
+        0.002,
+        0.0014,
+        6,
+      );
+    }
+    if (hero === 2) {
+      // 影鴉: sleek angular obsidian brow visor positioned cleanly ABOVE the glowing violet eye slits
+      b.shell(
+        0x171424,
+        [
+          [0.017, 0.104, 0.116, 0.008],
+          [0.036, 0.107, 0.118, 0.006],
+          [0.056, 0.104, 0.114, 0.003],
+        ],
+        28,
+        1,
+        ([x, y, z, a], t) => [x, y - 0.009 * cos(t * 2), z, a],
+        -1.35,
+        1.35,
+      );
+    }
   }
-  // Refined straight samurai nose bridge
-  b.shell(
-    skin,
-    [
-      [0.028, 0.008, 0.008, 0.098],
-      [0.004, 0.009, 0.011, 0.106],
-      [-0.021, 0.011, 0.014, 0.114],
-      [-0.036, 0.016, 0.013, 0.12],
-      [-0.042, 0.012, 0.006, 0.115],
-    ],
-    20,
-  );
-  if (!H)
-    for (const side of [-1, 1])
-      b.stud(0x7c5340, 0.011 * side, -0.04, 0.127, 0.0032, 0.0016, 0.0016, 2);
   eyes.finish();
   if (H) {
-    // Sculpted iron menpo, hooked nose, layered cheek ridges and gilt tusks
-    b.shell(
-      0x231b25,
-      [
-        [-0.15, 0.045, 0.059, 0.04],
-        [-0.132, 0.079, 0.108, 0.019],
-        [-0.103, 0.092, 0.119, 0.012],
-        [-0.075, 0.097, 0.12, 0.01],
-        [-0.038, 0.106, 0.113, 0.005],
-        [-0.017, 0.109, 0.106, 0.002],
-      ],
-      30,
-      1,
-    );
-    b.shell(
-      iron,
-      [
-        [-0.061, 0.016, 0.015, 0.115],
-        [-0.047, 0.036, 0.02, 0.124],
-        [-0.033, 0.025, 0.018, 0.134],
-        [0.011, 0.012, 0.009, 0.109],
-      ],
-      12,
-      1,
-    );
-    for (let f of [-1, 1]) {
-      let p = (a) => a.map(([x, y, z]) => [f * x, y, z]);
-      b.stroke(
-        brass,
-        p([
-          [0.001, -0.046, 0.147],
-          [0.024, -0.047, 0.145],
-          [0.036, -0.041, 0.128],
-        ]),
-        [0.002, 0.004, 0.001],
-        5,
+    // Sculpted iron menpo for 赤鬼 (0) & 不動 (4); 白鶴 (3) keeps his clean porcelain full faceplate!
+    if (hero !== 3) {
+      b.shell(
+        hero === 4 ? 0x1e2b24 : 0x231b25,
+        [
+          [-0.15, 0.045, 0.059, 0.04],
+          [-0.132, 0.079, 0.108, 0.019],
+          [-0.103, 0.092, 0.119, 0.012],
+          [-0.075, 0.097, 0.12, 0.01],
+          [-0.038, 0.106, 0.113, 0.005],
+          [-0.017, 0.109, 0.106, 0.002],
+        ],
+        30,
         1,
       );
-      for (let i = 0; i < 3; i++)
+      b.shell(
+        hero === 4 ? 0x3b4a42 : iron,
+        [
+          [-0.061, 0.016, 0.015, 0.115],
+          [-0.047, 0.036, 0.02, 0.124],
+          [-0.033, 0.025, 0.018, 0.134],
+          [0.011, 0.012, 0.009, 0.109],
+        ],
+        12,
+        1,
+      );
+      for (let f of [-1, 1]) {
+        let p = (a) => a.map(([x, y, z]) => [f * x, y, z]);
         b.stroke(
-          i ? iron : 0x57404a,
+          brass,
           p([
-            [0.024, -0.057 - i * 0.013, 0.123],
-            [0.055, -0.037 - i * 0.017, 0.116],
-            [0.079, -0.019 - i * 0.019, 0.093],
-            [0.111, -0.005 - i * 0.017, 0.03],
+            [0.001, -0.046, 0.147],
+            [0.024, -0.047, 0.145],
+            [0.036, -0.041, 0.128],
           ]),
-          [0.004, 0.011, 0.013, 0.003],
+          [0.002, 0.004, 0.001],
+          5,
+          1,
+        );
+        for (let i = 0; i < 3; i++)
+          b.stroke(
+            i ? iron : 0x57404a,
+            p([
+              [0.024, -0.057 - i * 0.013, 0.123],
+              [0.055, -0.037 - i * 0.017, 0.116],
+              [0.079, -0.019 - i * 0.019, 0.093],
+              [0.111, -0.005 - i * 0.017, 0.03],
+            ]),
+            [0.004, 0.011, 0.013, 0.003],
+            6,
+            1,
+          );
+        b.stroke(
+          ink,
+          p([
+            [0, -0.085, 0.135],
+            [0.027, -0.089, 0.132],
+            [0.057, -0.083, 0.119],
+            [0.08, -0.069, 0.092],
+          ]),
+          [0.015, 0.016, 0.014, 0.001],
+        );
+        b.stroke(
+          gold,
+          p([
+            [0.056, -0.107, 0.108],
+            [0.063, -0.095, 0.122],
+            [0.067, -0.073, 0.13],
+            [0.065, -0.055, 0.13],
+          ]),
+          [0.008, 0.01, 0.006, 0],
+          8,
+          1,
+        );
+        for (let i = 0; i < 4; i++)
+          b.stud(
+            brass,
+            f * (0.006 + i * 0.012),
+            -0.079 - 0.003 * sin(i),
+            0.15 - i * i * 0.0014,
+            0.005,
+            0.006,
+            0.003,
+          );
+        b.stroke(
+          iron,
+          p([
+            [0, -0.129, 0.129],
+            [0.038, -0.117, 0.132],
+            [0.072, -0.106, 0.099],
+          ]),
+          [0.006, 0.011, 0.001],
+          7,
+          1,
+        );
+        b.stud(gold, 0.108 * f, -0.042, 0.056, 0.008);
+        b.stroke(
+          hero === 4 ? 0xd48b24 : red,
+          p([
+            [0.129, 0.039, 0.009],
+            [0.113, -0.059, 0.046],
+            [0.083, -0.128, 0.079],
+            [0, -0.16, 0.09],
+          ]),
+          0.01,
+        );
+      }
+    } else {
+      // 白鶴 (3): Sculpted Silver-Ivory & Gold Samurai Half-Menpo (白銀鶴面)
+      b.shell(
+        0xe4eaf2,
+        [
+          [-0.148, 0.044, 0.058, 0.038],
+          [-0.128, 0.078, 0.108, 0.018],
+          [-0.098, 0.092, 0.119, 0.012],
+          [-0.068, 0.098, 0.121, 0.01],
+          [-0.036, 0.106, 0.114, 0.006],
+          [-0.018, 0.108, 0.107, 0.003],
+        ],
+        30,
+        1,
+      );
+      // Crisp sculpted crane-crest nose guard
+      b.shell(
+        0xf4f7fc,
+        [
+          [-0.058, 0.015, 0.014, 0.117],
+          [-0.044, 0.03, 0.019, 0.126],
+          [-0.028, 0.021, 0.017, 0.133],
+          [0.008, 0.011, 0.008, 0.11],
+        ],
+        14,
+        1,
+      );
+      for (let f of [-1, 1]) {
+        const p = (a) => a.map(([x, y, z]) => [f * x, y, z]);
+        // Sculpted azure & gold wing-cheek ridges
+        b.stroke(
+          0x48769c,
+          p([
+            [0.022, -0.052, 0.126],
+            [0.056, -0.034, 0.118],
+            [0.088, -0.016, 0.086],
+          ]),
+          [0.0035, 0.007, 0.0025],
           6,
           1,
         );
-      b.stroke(
-        ink,
-        p([
-          [0, -0.085, 0.135],
-          [0.027, -0.089, 0.132],
-          [0.057, -0.083, 0.119],
-          [0.08, -0.069, 0.092],
-        ]),
-        [0.015, 0.016, 0.014, 0.001],
-      );
-      b.stroke(
-        gold,
-        p([
-          [0.056, -0.107, 0.108],
-          [0.063, -0.095, 0.122],
-          [0.067, -0.073, 0.13],
-          [0.065, -0.055, 0.13],
-        ]),
-        [0.008, 0.01, 0.006, 0],
-        8,
-        1,
-      );
-      for (let i = 0; i < 4; i++)
-        b.stud(
-          brass,
-          f * (0.006 + i * 0.012),
-          -0.079 - 0.003 * sin(i),
-          0.15 - i * i * 0.0014,
-          0.005,
-          0.006,
-          0.003,
+        b.stroke(
+          gold,
+          p([
+            [0.018, -0.028, 0.125],
+            [0.055, -0.022, 0.114],
+            [0.095, -0.01, 0.074],
+          ]),
+          [0.0022, 0.0042, 0.002],
+          6,
+          1,
         );
-      b.stroke(
-        iron,
-        p([
-          [0, -0.129, 0.129],
-          [0.038, -0.117, 0.132],
-          [0.072, -0.106, 0.099],
-        ]),
-        [0.006, 0.011, 0.001],
-        7,
-        1,
-      );
-      b.stud(gold, 0.108 * f, -0.042, 0.056, 0.008);
-      b.stroke(
-        red,
-        p([
-          [0.129, 0.039, 0.009],
-          [0.113, -0.059, 0.046],
-          [0.083, -0.128, 0.079],
-          [0, -0.16, 0.09],
-        ]),
-        0.01,
-      );
+        // Dark iron breath-slit across lower menpo (sleek, aristocratic, zero goofy fangs)
+        b.stroke(
+          0x18202c,
+          p([
+            [0, -0.088, 0.132],
+            [0.03, -0.09, 0.129],
+            [0.06, -0.082, 0.112],
+          ]),
+          [0.007, 0.008, 0.002],
+          6,
+          1,
+        );
+        // Gold chin-ridge & azure kabuto cord
+        b.stroke(
+          gold,
+          p([
+            [0, -0.126, 0.126],
+            [0.038, -0.114, 0.128],
+            [0.074, -0.1, 0.096],
+          ]),
+          [0.004, 0.006, 0.001],
+          6,
+          1,
+        );
+        b.stroke(
+          0x48769c,
+          p([
+            [0.126, 0.036, 0.008],
+            [0.109, -0.058, 0.045],
+            [0.078, -0.124, 0.075],
+            [0, -0.154, 0.085],
+          ]),
+          0.009,
+        );
+      }
     }
     // Kabuto
     lames(b, 0.037, 0.157, 0.165, 5, 0.033, 0.014, 0.95, tau - 0.95, 25, ink);
@@ -639,16 +766,16 @@ function face(parent, H, hero) {
       );
     for (let f of [-1, 1]) {
       for (let i = 0; i < 7; i++) {
-        let x = f * (0.071 + 0.006 * i);
+        let x = f * (hero === 5 ? 0.062 + 0.004 * i : 0.071 + 0.006 * i);
         b.stroke(
           ink,
           [
-            [x, 0.1, 0.067],
+            [x, hero === 5 ? 0.082 : 0.1, 0.067],
             [x * 0.9, 0.032, 0.093 - i * 0.005],
             [x, -0.041, 0.079 - i * 0.01],
             [x * 1.17, -0.11 - (i % 3) * 0.028, 0.11 - i * 0.014],
           ],
-          [0.012, 0.01, 0.006, 0],
+          [hero === 5 ? 0.008 : 0.012, 0.008, 0.005, 0],
         );
       }
       if (hero === 1)
@@ -678,88 +805,30 @@ function face(parent, H, hero) {
           n ? 0.003 : 0.004,
           5,
         );
-    if (hero === 5) {
-      // Unmasked veteran iaido master: calm sculpted lips, subtle cheek scar, weathered jaw shadow
-      b.stroke(
-        0x7a4d40,
-        [
-          [-0.022, -0.072, 0.102],
-          [0, -0.074, 0.108],
-          [0.022, -0.072, 0.102],
-        ],
-        [0.0006, 0.0018, 0.0006],
-        10,
-        2,
-      );
-      b.stroke(
-        0xb37b66,
-        [
-          [-0.018, -0.077, 0.103],
-          [0, -0.08, 0.109],
-          [0.018, -0.077, 0.103],
-        ],
-        [0.0006, 0.0024, 0.0006],
-        10,
-        2,
-      );
-      // Subtle diagonal sword scar across right cheek
-      b.stroke(
-        0x9c6554,
-        [
-          [0.042, -0.012, 0.098],
-          [0.056, -0.034, 0.088],
-          [0.048, -0.056, 0.09],
-        ],
-        [0.0005, 0.0016, 0.0005],
-        8,
-        2,
-      );
-      // Weathered short chin stubble / goatee accent
-      b.stroke(
-        0x222028,
-        [
-          [-0.016, -0.104, 0.095],
-          [0, -0.112, 0.099],
-          [0.016, -0.104, 0.095],
-        ],
-        [0.0018, 0.0036, 0.0018],
-        10,
-      );
-    }
     if (hero !== 1) {
-      b.shell(
-        ink,
-        [
-          [0.031, 0.115, 0.118],
-          [0.091, 0.123, 0.121],
-          [0.146, 0.072, 0.08],
-          [0.16, 0],
-        ],
-        36,
-      );
-      for (let j = 0; j < 24; j++) {
-        const a = (tau * j) / 24;
-        b.stroke(
-          j % 3 ? ink : iron,
-          [
-            [0.116 * sin(a), 0.036, 0.118 * cos(a)],
-            [0.106 * sin(a), 0.123, 0.108 * cos(a)],
-            [0.03 * sin(a), 0.158, 0.03 * cos(a) - 0.02],
-          ],
-          [0.012, 0.014, 0.006],
-        );
-      }
       if (hero === 2) {
+        // 影鴉: Sleek close-fitting shinobi hood (no chunky knit beanie!)
+        b.shell(
+          ink,
+          [
+            [0.03, 0.104, 0.108],
+            [0.082, 0.106, 0.109],
+            [0.128, 0.072, 0.078],
+            [0.146, 0],
+          ],
+          32,
+        );
+        // Dark iridescent raven-wing plumage (midnight indigo + cold moonlight silver)
         for (let f of [-1, 1])
           for (let j = 0; j < 4; j++) {
             b.stroke(
-              j % 2 ? cyan : blue,
+              j % 2 ? 0x9aa8cc : 0x2e2848,
               [
-                [0.08 * f, 0.05, 0.08],
-                [0.134 * f, 0.085 - j * 0.027, 0.02],
-                [0.19 * f, 0.16 - j * 0.05, -0.19],
+                [0.078 * f, 0.048, 0.078],
+                [0.132 * f, 0.082 - j * 0.025, 0.018],
+                [0.194 * f, 0.158 - j * 0.048, -0.19],
               ],
-              [0.008, 0.028, 0.001],
+              [0.007, 0.024, 0.001],
               6,
               1,
             );
@@ -771,26 +840,62 @@ function face(parent, H, hero) {
             [0, -0.058, 0.18],
             [0, -0.111, 0.206],
           ],
-          [0.036, 0.024, 0.001],
+          [0.034, 0.022, 0.001],
           8,
           1,
         );
+        b.trim(0x28233c, 0.052, 0.108, 0.114, 0.011);
+        b.stud(gold, 0, 0.052, 0.121, 0.02, 0.022, 0.007);
+        b.stud(0x9a6cff, 0, 0.052, 0.128, 0.009, 0.009, 0.005, 6);
       } else {
-        b.stud(ink, 0, 0.177, -0.045, 0.06, 0.055, 0.09, 0, 16);
-        b.trim(gold, 0.151, 0.043, 0.052, 0.008, -0.032);
+        // 無心 (5): Sleek swept-back Ronin hair & high samurai topknot (no blocky ribbed beanie!)
+        b.shell(
+          0x111119,
+          [
+            [0.032, 0.102, 0.106],
+            [0.086, 0.103, 0.108],
+            [0.13, 0.068, 0.076],
+            [0.145, 0],
+          ],
+          36,
+        );
+        for (let j = 0; j < 20; j++) {
+          const a = (tau * j) / 20;
+          b.stroke(
+            j % 4 ? 0x111119 : 0x242632,
+            [
+              [0.104 * sin(a), 0.038, 0.106 * cos(a)],
+              [0.095 * sin(a), 0.108, 0.098 * cos(a) - 0.012],
+              [0.02 * sin(a), 0.148, -0.042],
+            ],
+            [0.005, 0.0055, 0.003],
+          );
+        }
+        // High swept samurai topknot + gold hair tie
+        b.stroke(
+          0x111119,
+          [
+            [0, 0.142, -0.035],
+            [0, 0.188, -0.072],
+            [0, 0.155, -0.135],
+          ],
+          [0.028, 0.034, 0.008],
+          12,
+        );
+        b.trim(gold, 0.148, 0.034, 0.038, 0.006, -0.038);
+        // Flowing crimson blindfold knot & twin silk tails behind 無心's head
+        b.stud(0x8b1616, 0, 0.014, -0.114, 0.02, 0.018, 0.016);
         for (let f of [-1, 1])
           b.stroke(
-            red,
+            0x8b1616,
             [
-              [0, 0.055, -0.117],
-              [0.09 * f, 0.017, -0.154],
-              [0.16 * f, -0.084, -0.201],
+              [0, 0.014, -0.114],
+              [0.092 * f, -0.018, -0.162],
+              [0.178 * f, -0.115, -0.228],
             ],
-            [0.015, 0.02, 0.004],
+            [0.014, 0.019, 0.004],
           );
       }
-      b.trim(hero === 2 ? blue : red, 0.054, 0.119, 0.124, 0.014);
-      b.stud(gold, 0, 0.054, 0.131, 0.021, 0.023, 0.007);
       return b.finish();
     }
     const hatBegin = b.parts.map((p) => p.length);
@@ -943,6 +1048,22 @@ function torso(root, H, hero) {
       32,
       1,
     );
+    if (hero === 3) {
+      // Dark indigo-slate armored throat guard (nodowa) so 白鶴's white armor contrasts sharply under the crane menpo
+      b.shell(
+        0x1b2636,
+        [
+          [0.495, 0.165, 0.128],
+          [0.545, 0.122, 0.104],
+          [0.595, 0.09, 0.088],
+          [0.655, 0.081, 0.081],
+        ],
+        32,
+        1,
+      );
+      b.trim(gold, 0.548, 0.124, 0.106, 0.004);
+      b.trim(0x48769c, 0.596, 0.092, 0.09, 0.004);
+    }
     for (let y of [0.32, 0.425, 0.453])
       b.trim(
         y === 0.425 ? ink : hero === 3 ? 0x8ea8c2 : gold,

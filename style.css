@@ -181,6 +181,9 @@ header span {
   background: #170f14ac;
   --tile: #170f14;
   border: 1px solid #c9986770;
+  transition:
+    transform 0.15s,
+    filter 0.15s;
 }
 .tile svg {
   width: 3.07em;
