@@ -6,10 +6,10 @@ import { chapters, roster } from "./roster.js";
 const dt = 1 / 120;
 const hit = { part: "軀幹", velocity: { x: 1, z: 0 } };
 for (const [frame, damage] of [
-  [-1, 8],
-  [0, 8],
-  [1, 19],
-  [null, 15],
+  [-1, 7],
+  [0, 7],
+  [1, 16],
+  [null, 13],
 ]) {
   const g = new Duel(1),
     { p, e } = g;

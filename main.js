@@ -379,7 +379,8 @@ function feedback(kind, f, b, damage) {
   const pan = panOf(b || f);
   cameraRig.event(kind, f, b);
   if (kind === "feint") {
-    if (isPlayer) message("變招", 0.36);
+    if (isPlayer) message("虛招變勢", 0.4);
+    fx.notify(kind, f, b);
     sfx.combat(kind, f, b, panOf(f));
     return;
   }
@@ -481,11 +482,13 @@ function feedback(kind, f, b, damage) {
     );
     if (f.style === "finisher" || f.style === "special") slow = 0.24;
     else $("feedback").dataset.side = b.slot;
-  } else
+  } else {
     message(
-      kind === "clash" ? "拼刀" : kind === "guard" ? "格擋" : "閃避",
-      0.48,
+      kind === "clash" ? "拼刀！" : kind === "guard" ? "格擋" : "閃避",
+      kind === "clash" ? 0.62 : 0.48,
     );
+    if (kind === "clash") slow = Math.max(slow, 0.18);
+  }
   if (kind === "miss") {
     sfx.combat(kind, f, b, pan);
     return;
@@ -1003,7 +1006,13 @@ function play(dt) {
   }
   poseTime = duel.time;
   posePlayers(stepped);
-  const pulse = fx.step(dt, stepped, duel.e, isLocal() ? duel.p : null);
+  const pulse = fx.step(
+    dt,
+    stepped,
+    duel.e,
+    isLocal() ? duel.p : null,
+    duel.players,
+  );
   dim = pulse.dim;
   cameraRig.update(duel, dt, aspect, pulse);
   rails(camera, duel.players, stepped);

@@ -18,7 +18,7 @@ import { settings } from "./tuning.js";
 export const weapons = [
   {
     name: "赤鬼",
-    damage: 22,
+    damage: 19,
     wind: 0.48,
     recovery: 0.5,
     reach: 2.02,
@@ -31,7 +31,7 @@ export const weapons = [
   },
   {
     name: "雪月",
-    damage: 15,
+    damage: 13,
     wind: 0.3,
     recovery: 0.32,
     reach: 1.74,
@@ -56,10 +56,10 @@ for (const [
   inv,
   perfect,
 ] of [
-  [2, 12, 0.248, 0.285, 1.44, 2.94, 0.46, 0.33, 1.56, 0.217, 0.112],
-  [3, 18, 0.41, 0.48, 2.35, 2.04, 0.68, 0.5, 1.27, 0.26, 0.127],
-  [4, 20, 0.445, 0.49, 2.19, 1.95, 0.87, 0.485, 1.28, 0.26, 0.137],
-  [5, 17, 0.365, 0.41, 1.83, 2.43, 0.62, 0.4, 1.36, 0.24, 0.13],
+  [2, 10, 0.248, 0.285, 1.44, 2.94, 0.46, 0.33, 1.56, 0.217, 0.112],
+  [3, 15, 0.41, 0.48, 2.35, 2.04, 0.68, 0.5, 1.27, 0.26, 0.127],
+  [4, 17, 0.445, 0.49, 2.19, 1.95, 0.87, 0.485, 1.28, 0.26, 0.137],
+  [5, 14, 0.365, 0.41, 1.83, 2.43, 0.62, 0.4, 1.36, 0.24, 0.13],
 ])
   weapons[i] = {
     damage,
@@ -174,11 +174,11 @@ function decide(f, button, x, z, emit) {
       f.action === "attack" &&
       f.style !== "special" &&
       (button === "block" || button === "dodge") &&
-      f.age > 0.045 &&
-      f.age < f.wind * 0.48 &&
-      f.posture < 85;
+      f.age > 0.04 &&
+      f.age < f.wind * 0.56 &&
+      f.posture < 88;
     if (canFeint) {
-      f.posture = Math.min(95, f.posture + 12);
+      f.posture = Math.min(95, f.posture + 10);
       f.feints++;
       if (emit) emit("feint", f);
       enter(f, "idle");
@@ -216,25 +216,28 @@ function decide(f, button, x, z, emit) {
     f.counterSource = style === "special" ? f.powerSource : null;
     f.attacks++;
     const [wind, recovery, range, advance, mult] = {
-      special: [0.205, 0.5, 2.22, 1.98, 1.68],
-      finisher: [w.wind * 0.92, w.recovery + 0.12, w.reach + 0.14, 0.54, 1.38],
-      sweep: [w.wind + 0.052, w.recovery, w.reach - 0.12, 0.24, 0.96],
-      thrust: [w.wind + 0.04, w.recovery + 0.095, w.reach + 0.08, 0.76, 0.92],
-      retreat: [w.wind * 0.74, w.recovery, w.reach, -0.42, 0.82],
-      follow: [w.wind * 0.78, w.recovery + 0.04, w.reach + 0.04, 0.3, 1.15],
-      cut: [w.wind, w.recovery, w.reach, 0.24, 1],
+      special: [0.205, 0.5, 2.22, 2.15, 1.72],
+      finisher: [w.wind * 0.92, w.recovery + 0.12, w.reach + 0.16, 0.7, 1.42],
+      sweep: [w.wind + 0.052, w.recovery, w.reach - 0.1, 0.28, 0.96],
+      thrust: [w.wind + 0.04, w.recovery + 0.095, w.reach + 0.1, 0.88, 0.94],
+      retreat: [w.wind * 0.74, w.recovery, w.reach, f.hero === 3 ? -0.58 : -0.44, 0.84],
+      follow: [w.wind * 0.78, w.recovery + 0.04, w.reach + 0.05, 0.36, 1.15],
+      cut: [w.wind, w.recovery, w.reach, 0.26, 1],
     }[style];
     f.draw = f.hero === 5 && style === "cut" && f.still >= 0.5;
     f.wind =
       wind -
-      (f.draw ? 0.112 : 0) -
+      (f.draw ? 0.118 : 0) -
       (f.hero === 3 && style === "thrust" ? 0.068 : 0);
     f.rangeHint =
-      range + (f.hero === 2 ? 0.37 : 0.71) + (style === "thrust" ? 0.52 : 0);
+      range + (f.hero === 2 ? 0.37 : 0.71) + (style === "thrust" || f.draw ? 0.52 : 0);
     f.range = range;
 
-    f.advance = advance + (f.hero === 2 && advance > 0 ? 0.18 : 0);
-    f.damage = Math.round(w.damage * mult * (f.draw ? 1.38 : 1));
+    f.advance =
+      advance +
+      (f.hero === 2 && advance > 0 ? 0.22 : 0) +
+      (f.draw ? 0.58 : 0);
+    f.damage = Math.round(w.damage * mult * (f.draw ? 1.4 : 1));
     f.power = f.chain = f.chainStep = 0;
     enter(f, "attack", f.wind + recovery);
   } else if (button === "block" && f.cool <= 0) {
@@ -437,9 +440,45 @@ export class Duel {
       const cautious = a.posture > 65 || (a.hp < 45 && b.hp > a.hp + 20);
       this.aiWait = (cautious ? 0.24 : 0.17) + this.rng() * 0.24;
       // Chain AI 2-hit / 3-hit combos when in close range
-      if (a.chain > 0 && d < a.w.reach + 0.32 && r < (a.id ? 0.68 : 0.52)) {
+      if (a.chain > 0 && d < a.w.reach + 0.36 && r < (a.id ? 0.72 : 0.58)) {
         decide(a, "attack", 0, 0, this.emit);
-        this.aiWait = a.total + 0.16 + this.rng() * 0.28;
+        this.aiWait = a.total + 0.16 + this.rng() * 0.26;
+        return;
+      }
+      // 5 · 無心 AI: psychological Iaido stillness standoff at mid-range, then explosive flash-draw!
+      if (
+        a.hero === 5 &&
+        b.action === "idle" &&
+        d > 1.45 &&
+        d < 2.65 &&
+        a.still < 0.52 &&
+        r < 0.52
+      ) {
+        this.aiX = 0;
+        this.aiZ = 0;
+        this.aiWait = 0.14;
+        return;
+      }
+      if (a.hero === 5 && a.still >= 0.5 && d < 2.38 && gap < 0.9) {
+        decide(a, "attack", 0, 0, this.emit);
+        this.aiWait = a.total + 0.22;
+        return;
+      }
+      // 2 · 影鴉 AI: shadow flank passing-dodge around guarding opponents
+      if (
+        a.hero === 2 &&
+        d < 1.8 &&
+        (b.action === "block" || r < 0.24) &&
+        !cautious
+      ) {
+        decide(a, "dodge", 0.75, r < 0.5 ? 0.85 : -0.85, this.emit);
+        this.aiWait = a.total + 0.12;
+        return;
+      }
+      // 3 · 白鶴 AI: crane back-step sweep (回馬槍) when crowded inside spear sweet-spot
+      if (a.hero === 3 && d < 1.45 && r < 0.62) {
+        decide(a, "attack", -1, 0, this.emit);
+        this.aiWait = a.total + 0.18;
         return;
       }
       this.aiZ = r > 0.62 ? 0.62 : r < 0.22 ? -0.58 : 0;
@@ -448,19 +487,21 @@ export class Duel {
           ? -0.35
           : 1;
       if (d < a.w.reach + 0.55 && gap < 1.25) {
-        if (r < (cautious ? 0.52 : 0.66)) {
-          const towards = a.hero === 3 || d > a.w.reach + 0.08 || r < 0.18;
-          decide(
-            a,
-            "attack",
-            towards ? 1 : 0,
-            gap > 0.52 || r < (a.hero === 4 ? 0.39 : a.hero === 3 ? 0 : 0.11)
-              ? 0.9
-              : 0,
-            this.emit,
-          );
+        if (r < (cautious ? 0.52 : 0.68)) {
+          const towards = a.hero === 3 || d > a.w.reach + 0.08 || r < 0.2;
+          const wantSweep =
+            gap > (a.hero === 4 ? 0.32 : 0.52) ||
+            r <
+              (a.hero === 4
+                ? 0.48
+                : a.hero === 0
+                  ? 0.28
+                  : a.hero === 3
+                    ? 0
+                    : 0.12);
+          decide(a, "attack", towards ? 1 : 0, wantSweep ? 0.9 : 0, this.emit);
           this.aiWait =
-            a.total + [0.6, 0.18, 0.12][this.level] + this.rng() * 0.36;
+            a.total + [0.6, 0.18, 0.12][this.level] + this.rng() * 0.34;
         } else if (r < 0.8 && d < a.w.reach + 0.1)
           decide(a, "block", 0, 0, this.emit);
         else {

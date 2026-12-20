@@ -1859,6 +1859,8 @@ export function warrior(
     stride = s.stride ?? stride + dt * speed * 6;
     const {
       hip,
+      lift = 0,
+      spin = 0,
       lean,
       tilt,
       twist,
@@ -1892,8 +1894,9 @@ export function warrior(
       headSize = settings["head" + id] * heroScale[1];
     root.scale.setScalar(settings["size" + id] * heroScale[0]);
     const rise = (leg - 1) * 0.853 * (1 - dead);
-    body.position.set(0.032 * stagger + sway * 0.6, hip + rise, shift);
-    body.rotation.set(lean, stanceYaw + twist + sway * 1.8, tilt);
+    const spinQ = spin ? new T.Quaternion().setFromAxisAngle(V(0, 1, 0), spin) : null;
+    body.position.set(0.032 * stagger + sway * 0.6, hip + rise + lift, shift);
+    body.rotation.set(lean, stanceYaw + twist + spin + sway * 1.8, tilt);
     head.scale.setScalar(headSize);
     if (eyeRig) {
       const cycle = (t + hero * 0.71) % 4.7;
@@ -1901,13 +1904,14 @@ export function warrior(
       eyeRig.scale.y = (1 - 0.94 * blink) * (1 - 0.1 * pull);
     }
     head.position.set(0, 0.685, 0.02);
+    const bodyYawWrap = Math.atan2(sin(body.rotation.y), cos(body.rotation.y));
     head.rotation.set(
       (s.hitPart === "頭部" ? -0.36 * hurt : 0) -
         lean * 0.72 +
         (H ? 0.04 : -0.04) +
         block * 0.08 +
         dead * 0.66,
-      menu ? -stanceYaw * 0.92 : -body.rotation.y * 0.88,
+      menu ? -stanceYaw * 0.92 : -bodyYawWrap * 0.85,
       -tilt * 0.45 + 0.035 * stagger,
     );
     const sy = sin(s.yaw || 0),
@@ -1915,12 +1919,13 @@ export function warrior(
     const localFwd = (s.vx || 0) * sy + (s.vz || 0) * cy;
     const localSide = (s.vx || 0) * cy - (s.vz || 0) * sy;
     const whip =
-      Math.max(-1.4, Math.min(1.4, -localSide * 0.32)) +
-      (drive - pull) * 0.42 +
-      dodge * 0.36;
+      Math.max(-1.6, Math.min(1.6, -localSide * 0.34)) +
+      (drive - pull) * 0.56 +
+      (spin ? Math.sin(spin) * 0.75 + 0.45 : 0) +
+      dodge * 0.46;
     const drag = Math.max(
-      -0.35,
-      Math.min(0.65, localFwd * 0.14 + dodge * 0.38),
+      -0.38,
+      Math.min(0.75, localFwd * 0.16 + dodge * 0.45 + lift * 0.9),
     );
     tails.forEach(({ obj, geo, cloak }) => {
       obj.rotation.y =
@@ -1961,43 +1966,71 @@ export function warrior(
       pos.needsUpdate = true;
       geo.computeVertexNormals();
     });
-    grip.y += rise;
+    grip.y += rise + lift;
     body.updateMatrix();
     const shoulders = [-1, 1].map((f) =>
       V(f * 0.221 * width, 0.447 - pull * 0.024, 0).applyMatrix4(body.matrix),
     );
     if (second) {
-      // 影鴉 dual-kodachi choreography: X-crossed block, alternating left/right strikes, twin scissor finisher
+      // 影鴉 full dual-kodachi wuxia choreography: alternating slashes, twin-fang lunge, wide X-scissor vortex
       const cut = s.action === "attack",
-        left = s.style === "follow" || s.style === "retreat";
-      const scissor = cut && (s.style === "finisher" || s.style === "special");
-      const slash = cut ? (scissor ? 0.76 : left ? 1 : 0.14) : 0;
+        left = s.style === "follow" || s.style === "retreat",
+        twinThrust = cut && s.style === "thrust",
+        twinSweep = cut && s.style === "sweep",
+        scissor = cut && (s.style === "finisher" || s.style === "special");
+      const slash = cut
+        ? scissor || twinThrust || twinSweep
+          ? 0.86
+          : left
+            ? 1
+            : 0.24
+        : 0;
       const idleGuard = menu
         ? V(-0.24, 0.87 + breath + rise, 0.38)
-        : V(-0.34, 0.96 + breath + rise, 0.36);
+        : V(-0.36, 0.94 + breath + rise + lift, 0.38);
       const xBlock = V(-0.12, 1.02 + rise, 0.44);
       const guard = idleGuard.lerp(xBlock, block);
       second.sword.position.copy(guard.lerp(grip, slash));
       const baseDir = menu
         ? V(-0.74, 0.22, 0.64)
-        : V(-0.46, 0.72, 0.46).lerp(V(0.58, 0.66, 0.48), block);
+        : V(-0.5, 0.72, 0.46).lerp(V(0.58, 0.66, 0.48), block);
       second.sword.quaternion
         .setFromUnitVectors(V(0, 1, 0), baseDir.normalize())
         .slerp(q, slash);
-      if (left && cut) grip.set(0.32, 1.08 + rise, 0.32);
-      else if (!block) grip.x += 0.12 * (1 - up);
-      if (left && cut)
-        q.setFromUnitVectors(V(0, 1, 0), V(0.45, 0.36, 0.72).normalize());
-      if (scissor) {
-        second.sword.position.x -= 0.22 * drive;
-        second.sword.position.y += 0.08 * pull;
+      if (left && cut) {
+        grip.set(0.36, 1.08 + rise + lift, 0.3);
+        q.setFromUnitVectors(V(0, 1, 0), V(0.52, 0.34, 0.68).normalize());
+      } else if (twinThrust) {
+        second.sword.position.set(-0.26, 0.86 + rise + lift, 0.3 + 0.56 * drive);
+        second.sword.quaternion.setFromUnitVectors(
+          V(0, 1, 0),
+          V(-0.08, 0.02, 1).normalize(),
+        );
+      } else if (twinSweep || scissor) {
+        second.sword.position.x -= (scissor ? 0.34 : 0.28) * drive;
+        second.sword.position.y += 0.14 * pull - 0.08 * drive;
+        second.sword.position.z += 0.1 * drive;
+      } else if (!block) {
+        grip.x += 0.14 * (1 - up);
+        if (cut) {
+          second.sword.position.x -= 0.14 * drive;
+          second.sword.position.y += 0.1 * drive;
+        }
       }
       if (dead) second.sword.position.lerp(V(-0.28, 0.28, 0.43), dead);
+      if (spinQ) {
+        second.sword.position.applyQuaternion(spinQ);
+        second.sword.quaternion.premultiply(spinQ);
+      }
       const v = second.sword.position
         .clone()
         .sub(shoulders[0])
         .clampLength(0, 0.59);
       second.sword.position.copy(shoulders[0]).add(v);
+    }
+    if (spinQ) {
+      grip.applyQuaternion(spinQ);
+      q.premultiply(spinQ);
     }
     const offsets = grips.map((g) => g.position.clone().applyQuaternion(q));
     // Project the shared rigid hilt into both arms' reach before solving either elbow.
@@ -2025,13 +2058,14 @@ export function warrior(
         s.feet && !dead
           ? ankleLocal(s, i, root.scale.x, ankle)
           : f * (f === 1 ? 0.09 : 0.78);
+      if (lift > 0) ankle.y += lift * 0.72;
       foot.position.copy(ankle);
       foot.position.y -= 0.11;
       foot.rotation.y = yaw;
       bend(
         thigh,
         shin,
-        V(0.099 * f + body.position.x, hip + rise, shift),
+        V(0.099 * f + body.position.x, hip + rise + lift, shift),
         ankle,
         V(f * 0.49, 0, 1),
         0.436,

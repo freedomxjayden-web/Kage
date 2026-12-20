@@ -27,13 +27,20 @@ export function director(camera) {
   function event(kind, f, b) {
     if (reduced || settings.steady) return;
     if (kind === "parry" || kind === "clash" || kind === "guardBreak") {
-      roll = (f.slot ? 1 : -1) * (kind === "guardBreak" ? 0.068 : 0.049);
-      closer = kind === "guardBreak" ? 0.13 : 0.105;
+      roll =
+        (f.slot ? 1 : -1) *
+        (kind === "guardBreak" ? 0.078 : kind === "parry" ? 0.062 : 0.052);
+      closer =
+        kind === "guardBreak" ? 0.155 : kind === "parry" ? 0.135 : 0.115;
+    }
+    if (kind === "hit" && f.style === "finisher") {
+      roll = (f.slot ? 1 : -1) * 0.045;
+      closer = Math.max(closer, 0.11);
     }
     if (kind === "release" || (kind === "hit" && !b.hp)) {
-      shot = kind === "release" ? 0.53 : 0.95;
+      shot = kind === "release" ? 0.58 : 0.98;
       actor = (f.slot ? -1 : 1) * side;
-      closer = 0.095;
+      closer = 0.125;
     }
   }
   // Keep the action line continuous across ±π. A close passing dodge lets

@@ -4,18 +4,18 @@ const V = (...a) => new Vector3(...a);
 const clamp = (x) => Math.min(1, Math.max(0, x));
 const smooth = (x) => clamp(x) ** 2 * (3 - 2 * clamp(x));
 
-// Distinct Heavy vs Light weapon motion physics curves:
-// Heavy (赤鬼/白鶴/不動): coils deep with real mass inertia, then slams through explosively
+// 3-Stage Wuxia Motion Physics Curves (蓄勢壓縮 -> 爆發大弧 -> 殘心定格):
+// Heavy (赤鬼/白鶴/不動): coils deep with anticipation hold, then explodes with colossal weight
 const snapHeavy = (x) => {
   const c = clamp(x);
-  if (c < 0.38) return (c / 0.38) ** 3.0 * 0.12;
-  return 0.12 + (1 - (1 - (c - 0.38) / 0.62) ** 3.6) * 0.88;
+  if (c < 0.42) return (c / 0.42) ** 3.4 * 0.1;
+  return 0.1 + (1 - (1 - (c - 0.42) / 0.58) ** 4.0) * 0.9;
 };
-// Light (雪月/影鴉/無心): hair-trigger whip acceleration, effortless fluid snap
+// Light (雪月/影鴉/無心): tight anticipation coil, then blinding whip-snap acceleration
 const snapLight = (x) => {
   const c = clamp(x);
-  if (c < 0.24) return (c / 0.24) ** 2.1 * 0.18;
-  return 0.18 + (1 - (1 - (c - 0.24) / 0.76) ** 2.7) * 0.82;
+  if (c < 0.26) return (c / 0.26) ** 2.4 * 0.14;
+  return 0.14 + (1 - (1 - (c - 0.26) / 0.74) ** 3.1) * 0.86;
 };
 
 export function phases(f, H) {
@@ -99,98 +99,137 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
     action === "attack" && (style === "finisher" || style === "special")
       ? 1
       : 0;
+  // 無心 (hero 5) Iaido stillness charge: sinks into razor-coiled sheath crouch as still -> 0.5s
+  const iaiCharge =
+    hero === 5 && action === "idle" && !menu
+      ? smooth(clamp((s.still || 0) / 0.48))
+      : 0;
+  // Grounded martial-arts vertical leap (微躍砸地 / 飛燕反斬 / 旋風跳斬 / 回馬跳步)
+  let lift = 0;
+  if (action === "attack") {
+    const leapArc = sin(PI * swing) * up;
+    if (hero === 0 && style === "special") lift = 0.24 * leapArc;
+    else if (hero === 0 && style === "finisher") lift = 0.14 * leapArc;
+    else if (hero === 1 && style === "special") lift = 0.16 * leapArc;
+    else if (hero === 2 && (style === "finisher" || style === "special"))
+      lift = 0.15 * leapArc;
+    else if (hero === 3 && style === "retreat") lift = 0.12 * leapArc;
+    else if (hero === 4 && style === "special") lift = 0.1 * leapArc;
+  } else if (action === "dodge" && hero === 3) {
+    lift = 0.08 * dodge;
+  }
+  // Dramatic full-body wuxia spin on signature whirlwind finishers (keeps blade facing > 0)
+  let spin = 0;
+  if (action === "attack") {
+    if (hero === 4 && style === "finisher") spin = 2 * PI * swing * up;
+    else if (hero === 2 && style === "finisher") spin = 2 * PI * swing * up;
+  }
 
   // Per-hero base athletic posture (6 distinct silhouettes & center-of-gravity profiles):
   // 0 赤鬼: towering heavy lean | 1 雪月: agile mid-low crouch | 2 影鴉: ultra-low predatory shinobi crouch
   // 3 白鶴: tall noble upright spearman | 4 不動: rooted sumo horse stance | 5 無心: serene upright iaido stillness
-  const baseLean = [0.08, 0.15, 0.22, 0.055, 0.095, 0.06][hero] ?? 0.1;
-  const baseHip = [0.785, 0.745, 0.7, 0.785, 0.752, 0.785][hero] ?? 0.77;
+  const baseLean = [0.09, 0.16, 0.25, 0.06, 0.1, 0.06][hero] ?? 0.1;
+  const baseHip = [0.785, 0.74, 0.685, 0.785, 0.742, 0.785][hero] ?? 0.77;
   const baseYaw = menu
     ? [0.26, 0.56, 0.34, 0.42, 0.2, 0.52][hero] ?? 0.35
-    : [-0.12, -0.48, -0.32, -0.38, -0.18, -0.42][hero] ?? -0.25;
+    : [-0.14, -0.5, -0.34, -0.44, -0.2, -0.44][hero] ?? -0.25;
 
   const lean =
     baseLean +
+    iaiCharge * 0.18 +
     fatigue * 0.1 +
     breath * 0.52 +
-    drive * (H ? 0.42 + heavyFin * 0.14 : 0.24 + heavyFin * 0.09) +
-    lowThrust * 0.2 -
-    pull * (H ? 0.3 + heavyFin * 0.09 : 0.11) +
-    0.024 * shiver +
-    dodge * (hero === 2 ? 0.42 : hero === 5 ? 0.2 : H ? 0.22 : 0.34) +
-    block * (H ? 0.16 : hero === 2 ? 0.14 : 0.05) -
-    hurt * 0.44 * (s.recoilZ ?? 1) -
-    headHit * 0.18 -
-    guardBroken * 0.16 +
-    legHit * 0.2 +
+    drive * (H ? 0.45 + heavyFin * 0.08 : 0.32 + heavyFin * 0.1) +
+    lowThrust * 0.2 +
+    (hero === 3 && action === "attack" && (style === "thrust" || style === "special")
+      ? drive * 0.24
+      : 0) -
+    pull * (H ? 0.28 + heavyFin * 0.08 : 0.16 + heavyFin * 0.06) +
+    0.028 * shiver +
+    dodge * (hero === 2 ? 0.52 : hero === 1 ? 0.44 : hero === 5 ? 0.24 : H ? 0.26 : 0.36) +
+    block * (H ? 0.18 : hero === 2 ? 0.16 : 0.07) -
+    hurt * 0.48 * (s.recoilZ ?? 1) -
+    headHit * 0.2 -
+    guardBroken * 0.22 +
+    legHit * 0.22 +
     dead * 0.98;
 
   const hip =
-    baseHip +
+    baseHip -
+    iaiCharge * 0.115 +
     breath -
-    (H ? 0.135 : 0.06) * pull -
-    drive * (H ? 0.165 : 0.085) -
+    (H ? 0.165 + heavyFin * 0.045 : 0.095 + heavyFin * 0.035) * pull -
+    drive * (H ? 0.17 + heavyFin * 0.04 : 0.12 + heavyFin * 0.04) -
     lowThrust * 0.13 -
-    dodge * (hero === 2 ? 0.26 : hero === 3 ? 0.1 : hero === 5 ? 0.12 : H ? 0.14 : 0.22) -
-    block * (H ? 0.105 : hero === 2 ? 0.1 : 0.045) -
-    hurt * 0.11 -
-    guardBroken * 0.13 -
-    legHit * 0.14 +
-    walk * (H ? 0.03 : hero === 2 ? 0.022 : 0.016) * cos(stride * 2) -
+    (hero === 3 && action === "attack" && (style === "thrust" || style === "special")
+      ? drive * 0.11
+      : 0) -
+    dodge * (hero === 2 ? 0.3 : hero === 1 ? 0.27 : hero === 3 ? 0.11 : hero === 5 ? 0.14 : H ? 0.16 : 0.23) -
+    block * (H ? 0.12 : hero === 2 ? 0.11 : 0.055) -
+    hurt * 0.13 -
+    guardBroken * 0.16 -
+    legHit * 0.15 +
+    walk * (H ? 0.034 : hero === 2 ? 0.026 : 0.018) * cos(stride * 2) -
     dead * 0.54 -
     0.045 * fatigue;
 
   const tilt =
     (style === "follow" || style === "finisher"
-      ? (drive - pull) * -0.24
-      : (drive - pull) * 0.2) *
-      (H ? 1.22 : hero === 5 ? 0.72 : 0.95) +
-    dodge * (hero === 2 ? 0.38 : hero === 5 ? 0.16 : H ? 0.18 : 0.32) -
-    hurt * 0.18 +
-    0.086 * stagger -
-    0.085 * pull;
+      ? (drive - pull) * -0.32
+      : (drive - pull) * 0.28) *
+      (H ? 1.28 : hero === 5 ? 0.82 : 1.05) +
+    dodge * (hero === 2 ? 0.46 : hero === 1 ? 0.4 : hero === 5 ? 0.18 : H ? 0.2 : 0.34) -
+    hurt * 0.2 +
+    0.095 * stagger -
+    0.1 * pull;
 
   const stanceYaw =
-    baseYaw +
+    baseYaw -
+    iaiCharge * 0.28 +
     (menu
       ? 0
-      : block * (H ? 0.16 : hero === 5 ? 0.12 : -0.26) +
-        dodge * (hero === 2 ? 0.72 : hero === 3 ? -0.25 : H ? 0.32 : 0.58) +
-        walk * (H ? 0.085 : 0.04) * sin(stride));
+      : block * (H ? 0.18 : hero === 5 ? 0.14 : -0.28) +
+        dodge * (hero === 2 ? 0.88 : hero === 1 ? 0.68 : hero === 3 ? -0.3 : H ? 0.36 : 0.6) +
+        walk * (H ? 0.095 : 0.048) * sin(stride));
 
   const twistAmp =
     hero === 4 && (style === "sweep" || style === "finisher" || style === "special")
-      ? 1.48
+      ? 1.72
       : hero === 3 && style !== "sweep" && style !== "retreat"
-        ? 0.52
+        ? 0.72
         : hero === 5
           ? style === "follow"
-            ? -0.92
-            : 1.04
+            ? -1.16
+            : s.draw
+              ? 1.56
+              : 1.22
           : style === "follow" || (style === "special" && !H)
             ? H
-              ? -0.88
-              : -0.78
+              ? -1.12
+              : -1.04
             : style === "sweep" || style === "finisher"
               ? H
-                ? 1.35
-                : 1.22
+                ? 1.62
+                : 1.48
               : H
-                ? 1.14
-                : 0.86;
+                ? 1.38
+                : 1.08;
 
   const twist =
-    twistAmp * (drive * 1.1 - pull * (H ? 1.24 : 1.05)) +
-    hurt * (s.recoilX || 0) * 0.62 +
-    (armHit * 0.48 + headHit * 0.28) * (s.recoilX >= 0 ? 1 : -1);
+    twistAmp * (drive * 1.15 - pull * (H ? 1.32 : 1.15)) +
+    hurt * (s.recoilX || 0) * 0.68 +
+    (armHit * 0.52 + headHit * 0.32) * (s.recoilX >= 0 ? 1 : -1);
 
   const shift =
     sway -
     (H ? 0.02 : 0.05) -
-    pull * (H ? 0.18 : 0.06) +
-    drive * (H ? 0.23 : 0.16) +
-    lowThrust * 0.12 -
-    hurt * 0.095;
+    pull * (H ? 0.18 + heavyFin * 0.04 : 0.1 + heavyFin * 0.03) +
+    drive * (H ? 0.25 + heavyFin * 0.06 : 0.22 + heavyFin * 0.05) +
+    lowThrust * 0.18 +
+    (hero === 3 && action === "attack" && (style === "thrust" || style === "special")
+      ? drive * 0.18
+      : 0) -
+    hurt * 0.11;
 
   // 6 COMPLETELY DISTINCT IDLE & MENU STANCES:
   let grip, blade;
@@ -223,9 +262,17 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
     grip = V(-0.24 + sway * 0.3, 1.1 + breath, 0.36);
     blade = menu ? V(0.4, 0.62, 0.66) : V(0.56, 0.46, 0.68);
   } else {
-    // 無心: serene low-sheathed Iaido stance (寂光納刀構)
-    grip = V(-0.23, 0.84 + breath, 0.31);
-    blade = V(menu ? 0.75 : -0.56, 0.08, menu ? 0.4 : -0.83);
+    // 無心: serene low-sheathed Iaido stance (寂光納刀構 — coils tighter & lower when charging)
+    grip = V(
+      -0.23 - iaiCharge * 0.06,
+      0.84 - iaiCharge * 0.1 + breath,
+      0.31 - iaiCharge * 0.07,
+    );
+    blade = V(
+      menu ? 0.75 : -0.56 + iaiCharge * 0.14,
+      0.08 - iaiCharge * 0.04,
+      menu ? 0.4 : -0.83 - iaiCharge * 0.08,
+    );
   }
 
   let roll = 0;
@@ -236,221 +283,231 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
     let start, finish, from, to;
 
     if (hero === 0) {
-      // 0 · 赤鬼 (重甲大刀): colossal high-to-low earth-cleaving brutality
-      start = V(-0.36, 1.62, 0.22);
-      finish = V(0.22, 0.8, 0.7);
-      from = V(-0.56, 0.94, -0.46);
-      to = V(0.36, -0.46, 0.92);
-      roll = 0.34;
+      // 0 · 赤鬼 (重甲大刀): colossal overhead deep-squat draw -> earth-splitting cleaves & leaping 破月 slam
+      start = V(-0.42, 1.66, 0.26);
+      finish = V(0.3, 0.78, 0.72);
+      from = V(-0.6, 0.96, -0.34);
+      to = V(0.4, -0.44, 0.94);
+      roll = 0.36;
       if (thrust) {
-        start.set(-0.26, 1.26, 0.2);
-        finish.set(0.05, 1.14, 0.82);
-        from.set(0.18, 0.04, 1);
-        to.set(0, 0.02, 1);
+        start.set(-0.3, 1.08, 0.26);
+        finish.set(0.08, 0.96, 0.9);
+        from.set(0.18, 0.02, 1);
+        to.set(0, 0, 1);
         roll = 0.18;
       } else if (style === "sweep" || style === "retreat") {
-        start.set(-0.4, 1.18, 0.22);
-        finish.set(0.38, 0.96, 0.48);
-        from.set(-1, 0.16, -0.28);
-        to.set(0.95, -0.16, 0.38);
-        roll = 1.46;
+        start.set(-0.46, 1.04, 0.28);
+        finish.set(0.44, 0.88, 0.62);
+        from.set(-1, 0.12, -0.34);
+        to.set(0.96, -0.18, 0.48);
+        roll = 1.48;
       } else if (style === "follow") {
-        start.set(0.38, 0.76, 0.3);
-        finish.set(-0.32, 1.4, 0.62);
-        from.set(0.76, -0.36, 0.44);
-        to.set(-0.56, 0.82, 0.52);
+        // Earth-skimming low upward cleave
+        start.set(0.42, 0.74, 0.36);
+        finish.set(-0.36, 1.44, 0.74);
+        from.set(0.84, -0.34, 0.44);
+        to.set(-0.62, 0.82, 0.64);
         roll = -2.29;
       } else if (finisher) {
-        // 霸王裂空: colossal full-arc diagonal execution
-        start.set(-0.34, 1.66, 0.22);
-        finish.set(0.3, 0.72, 0.76);
-        from.set(-0.52, 0.86, -0.52);
-        to.set(0.4, -0.44, 0.92);
-        roll = 0.4;
+        // 霸王裂空: colossal 240-deg diagonal execution arc
+        start.set(-0.44, 1.72, 0.28);
+        finish.set(0.38, 0.7, 0.8);
+        from.set(-0.66, 0.88, -0.42);
+        to.set(0.52, -0.42, 0.9);
+        roll = 0.48;
       } else if (special) {
-        // 破月: heaven-splitting vertical guillotine
-        start.set(-0.28, 1.68, 0.24);
-        finish.set(0.04, 0.7, 0.76);
-        from.set(-0.44, 0.74, -0.56);
-        to.set(0.1, -0.4, 0.93);
-        roll = 0.22;
+        // 破月: leaping heaven-splitting vertical guillotine slam
+        start.set(-0.4, 1.76, 0.36);
+        finish.set(0.18, 0.72, 0.86);
+        from.set(-0.48, 0.86, -0.32);
+        to.set(0.22, -0.38, 0.94);
+        roll = 0.24;
       }
     } else if (hero === 1) {
-      // 1 · 雪月 (疾風武士刀): whip-fast flowing combo arcs & low Gatotsu thrust
-      start = V(-0.33, 0.92, 0.22);
-      finish = V(0.26, 1.24, 0.66);
-      from = V(-0.9, -0.06, 0.1);
-      to = V(0.7, 0.36, 0.82);
-      roll = 1.45;
+      // 1 · 雪月 (疾風武士刀): wide-stepping sword-saint arcs, razor-low Gatotsu thrust, soaring 燕返
+      start = V(-0.38, 0.88, 0.22);
+      finish = V(0.34, 1.32, 0.72);
+      from = V(-0.96, -0.12, -0.06);
+      to = V(0.76, 0.42, 0.82);
+      roll = 1.46;
       if (thrust) {
-        start.set(-0.26, 0.92, 0.2);
-        finish.set(0.03, 0.96, 0.85);
-        from.set(0.14, 0.02, 1);
-        to.set(0, 0.03, 1);
+        // Ultra-low Gatotsu skimming lunge
+        start.set(-0.28, 0.86, 0.24);
+        finish.set(0.06, 0.88, 0.94);
+        from.set(0.14, 0.01, 1);
+        to.set(0, 0.02, 1);
         roll = 0.24;
       } else if (style === "sweep" || style === "retreat") {
-        start.set(-0.36, 1.0, 0.22);
-        finish.set(0.36, 1.06, 0.5);
-        from.set(-1, 0.12, -0.2);
-        to.set(0.96, 0.04, 0.42);
-        roll = 1.52;
+        start.set(-0.42, 0.98, 0.22);
+        finish.set(0.42, 1.06, 0.56);
+        from.set(-1, 0.12, -0.34);
+        to.set(0.98, 0.04, 0.48);
+        roll = 1.54;
       } else if (finisher) {
-        // 疾風三連: blistering high-to-low reverse cross-cut
-        start.set(-0.32, 1.46, 0.26);
-        finish.set(0.26, 0.88, 0.68);
-        from.set(-0.84, 0.56, 0.16);
-        to.set(0.64, -0.32, 0.92);
+        // 疾風三連: blistering wide high-to-low diagonal sever
+        start.set(-0.38, 1.56, 0.24);
+        finish.set(0.34, 0.82, 0.74);
+        from.set(-0.92, 0.62, -0.08);
+        to.set(0.72, -0.34, 0.9);
         roll = 1.04;
       } else if (style === "follow" || special) {
         // 燕返 / 連斬: soaring upward reverse swallow cut
-        start.set(0.34, 0.82, 0.32);
-        finish.set(-0.28, 1.4, 0.64);
-        from.set(0.72, -0.34, 0.46);
-        to.set(-0.58, 0.78, 0.52);
+        start.set(0.38, 0.78, 0.34);
+        finish.set(-0.36, 1.42, 0.76);
+        from.set(0.8, -0.34, 0.44);
+        to.set(-0.62, 0.78, 0.68);
         roll = -2.29;
       }
     } else if (hero === 2) {
-      // 2 · 影鴉 (雙短刀): ferocious low-slung darting twin-blade slashes & X-scissors
-      start = V(-0.36, 1.18, 0.26);
-      finish = V(0.3, 0.84, 0.68);
-      from = V(-0.88, 0.42, 0.16);
-      to = V(0.74, -0.26, 0.84);
+      // 2 · 影鴉 (雙短刀): ferocious low-slung darting twin-blade slashes & 360° whirlwind X-scissors
+      start = V(-0.42, 1.24, 0.24);
+      finish = V(0.36, 0.8, 0.74);
+      from = V(-0.94, 0.48, 0.04);
+      to = V(0.82, -0.28, 0.84);
       roll = 1.15;
       if (thrust) {
-        // Low twin-fang forward lunge
-        start.set(-0.22, 0.88, 0.22);
-        finish.set(0.08, 0.92, 0.86);
+        // Low twin-fang predatory forward lunge
+        start.set(-0.26, 0.82, 0.18);
+        finish.set(0.1, 0.9, 0.92);
         from.set(0.18, -0.02, 1);
         to.set(-0.04, 0.04, 1);
         roll = 0.32;
       } else if (style === "sweep" || style === "retreat") {
-        start.set(-0.36, 0.96, 0.28);
-        finish.set(0.36, 1.0, 0.68);
-        from.set(-0.96, -0.02, -0.06);
-        to.set(0.92, 0.08, 0.68);
+        start.set(-0.42, 0.94, 0.26);
+        finish.set(0.42, 1.02, 0.72);
+        from.set(-0.98, -0.04, -0.22);
+        to.set(0.96, 0.08, 0.68);
         roll = 1.56;
       } else if (style === "follow") {
-        // Rising snap left-to-right twin flurry
-        start.set(0.32, 0.82, 0.32);
-        finish.set(-0.26, 1.28, 0.66);
-        from.set(0.74, -0.28, 0.48);
-        to.set(-0.62, 0.62, 0.58);
+        // Wide rising off-hand snap flurry
+        start.set(0.38, 0.78, 0.3);
+        finish.set(-0.34, 1.38, 0.72);
+        from.set(0.82, -0.32, 0.36);
+        to.set(-0.68, 0.72, 0.56);
         roll = -2.2;
       } else if (finisher || special) {
-        // 飛羽亂舞 / 雙星: fierce outward twin-blade scissor cleave
-        start.set(-0.24, 1.32, 0.3);
-        finish.set(0.34, 0.82, 0.72);
-        from.set(-0.76, 0.52, 0.22);
-        to.set(0.84, -0.24, 0.86);
+        // 飛羽亂舞 / 雙星: fierce outward twin-blade scissor cleave (paired with 360° spin on finisher)
+        start.set(-0.34, 1.38, 0.28);
+        finish.set(0.4, 0.78, 0.76);
+        from.set(-0.88, 0.56, 0.08);
+        to.set(0.9, -0.26, 0.86);
         roll = 1.24;
       }
     } else if (hero === 3) {
-      // 3 · 白鶴 (長槍): razor-clean piercing spear thrusts, mid-low crane stabs, shaft sweeps
-      start = V(-0.18, 1.07, 0.18);
-      finish = V(0.04, 1.13, 0.74);
-      from = V(-0.08, 0.15, 1);
+      // 3 · 白鶴 (長槍): dramatic bow-draw recoil -> surging dragon spear thrusts & sweeping 回馬槍
+      start = V(-0.24, 1.05, 0.12);
+      finish = V(0.06, 1.14, 0.84);
+      from = V(-0.1, 0.16, 1);
       to = V(0, -0.04, 1);
       roll = 0.23;
       if (style === "follow") {
         // Spiraling lower-to-upper crane pierce
-        start.set(-0.24, 0.94, 0.2);
-        finish.set(0.08, 1.18, 0.76);
-        from.set(-0.18, -0.06, 1);
-        to.set(0.06, 0.12, 1);
-        roll = -0.35;
+        start.set(-0.28, 0.88, 0.14);
+        finish.set(0.1, 1.24, 0.84);
+        from.set(-0.22, -0.1, 1);
+        to.set(0.08, 0.16, 1);
+        roll = -0.38;
       } else if (style === "finisher" || special) {
-        // 鶴唳 / 穿雲: high-coiled devastating straight spear impale
-        start.set(-0.22, 1.22, 0.14);
-        finish.set(0.02, 1.08, 0.82);
-        from.set(-0.06, 0.22, 0.98);
+        // 鶴唳 / 穿雲: deep-coiled full-extension dragon spear impale
+        start.set(-0.26, 1.24, 0.08);
+        finish.set(0.04, 1.08, 0.9);
+        from.set(-0.08, 0.24, 0.98);
         to.set(0, -0.06, 1);
         roll = 0.18;
       } else if (style === "sweep" || style === "retreat") {
-        // Wide sweeping crane wing arc
-        start.set(-0.38, 1.02, 0.22);
-        finish.set(0.37, 0.86, 0.48);
-        from.set(-1, 0.08, -0.28);
-        to.set(0.95, -0.18, 0.38);
-        roll = 1.46;
+        // Wide sweeping crane wing arc / 回馬槍
+        start.set(-0.42, 1.02, 0.22);
+        finish.set(0.42, 0.86, 0.54);
+        from.set(-1, 0.1, -0.4);
+        to.set(0.96, -0.18, 0.44);
+        roll = 1.48;
       }
     } else if (hero === 4) {
-      // 4 · 不動 (薙刀): monumental broad mountain-storm polearm sweeps & heavy cleaves
-      start = V(-0.38, 1.26, 0.2);
-      finish = V(0.36, 0.96, 0.56);
-      from = V(-0.96, 0.36, -0.28);
-      to = V(0.92, -0.22, 0.52);
-      roll = 1.28;
+      // 4 · 不動 (薙刀): monumental 270°-360° mountain-storm polearm sweeps & towering 斷岳 cleave
+      start = V(-0.44, 1.28, 0.2);
+      finish = V(0.42, 0.94, 0.62);
+      from = V(-0.98, 0.38, -0.42);
+      to = V(0.96, -0.22, 0.54);
+      roll = 1.3;
       if (thrust) {
-        start.set(-0.24, 1.14, 0.18);
-        finish.set(0.06, 1.12, 0.76);
+        start.set(-0.28, 1.12, 0.14);
+        finish.set(0.08, 1.12, 0.84);
         from.set(0.14, 0.06, 1);
         to.set(0, -0.02, 1);
         roll = 0.2;
       } else if (style === "follow") {
         // Sweeping reverse mountain-wind lift
-        start.set(0.38, 0.84, 0.28);
-        finish.set(-0.32, 1.38, 0.6);
-        from.set(0.84, -0.24, 0.36);
-        to.set(-0.68, 0.72, 0.52);
+        start.set(0.42, 0.8, 0.26);
+        finish.set(-0.38, 1.46, 0.66);
+        from.set(0.9, -0.26, 0.24);
+        to.set(-0.74, 0.78, 0.48);
         roll = -2.25;
       } else if (style === "sweep" || style === "retreat") {
-        start.set(-0.4, 1.1, 0.22);
-        finish.set(0.4, 1.06, 0.5);
-        from.set(-1, 0.08, -0.32);
-        to.set(0.98, -0.06, 0.36);
-        roll = 1.5;
-      } else if (finisher || special) {
-        // 八方風 / 斷岳: towering diagonal polearm crash
-        start.set(-0.32, 1.66, 0.18);
-        finish.set(0.24, 0.84, 0.72);
-        from.set(-0.56, 0.86, -0.54);
-        to.set(0.42, -0.24, 0.9);
+        start.set(-0.46, 1.1, 0.22);
+        finish.set(0.46, 1.04, 0.56);
+        from.set(-1, 0.08, -0.48);
+        to.set(0.98, -0.06, 0.44);
+        roll = 1.52;
+      } else if (finisher) {
+        // 八方風: full 360° whirlwind horizontal polearm sweep
+        start.set(-0.44, 1.12, 0.22);
+        finish.set(0.44, 1.02, 0.6);
+        from.set(-1, 0.06, -0.45);
+        to.set(0.98, -0.04, 0.5);
+        roll = 1.54;
+      } else if (special) {
+        // 斷岳: leaping towering diagonal mountain-cleave
+        start.set(-0.34, 1.68, 0.2);
+        finish.set(0.24, 0.72, 0.82);
+        from.set(-0.56, 0.86, -0.56);
+        to.set(0.36, -0.36, 0.94);
         roll = 0.42;
       }
     } else {
-      // 5 · 無心 (居合刀): blinding horizontal flash draws & razor-clean single-line vertical cuts
-      start = V(-0.3, 0.8, 0.26);
-      finish = V(0.32, 1.06, 0.64);
-      from = V(-0.86, 0.08, -0.48);
-      to = V(0.58, 0.18, 0.9);
-      roll = 1.68;
+      // 5 · 無心 (居合刀): blinding horizontal 一閃 flash draws & razor-clean single-line splits + 血振殘心
+      start = V(s.draw ? -0.38 : -0.34, s.draw ? 0.76 : 0.82, 0.24);
+      finish = V(s.draw ? 0.44 : 0.36, 1.08, s.draw ? 0.76 : 0.68);
+      from = V(-0.92, 0.06, -0.62);
+      to = V(0.74, 0.18, 0.88);
+      roll = 1.66;
       if (thrust) {
-        // Straight surgical heart-line iai thrust
-        start.set(-0.22, 1.02, 0.22);
-        finish.set(0.02, 1.04, 0.84);
+        // Straight surgical heart-line iai flash-thrust
+        start.set(-0.26, 1.0, 0.18);
+        finish.set(0.02, 1.04, 0.92);
         from.set(0.08, 0.02, 1);
         to.set(0, 0.02, 1);
         roll = 0.18;
       } else if (style === "sweep" || style === "retreat") {
-        start.set(-0.36, 0.98, 0.24);
-        finish.set(0.38, 1.02, 0.52);
-        from.set(-1, 0.04, -0.24);
-        to.set(0.96, 0.02, 0.42);
+        start.set(-0.42, 0.98, 0.24);
+        finish.set(0.44, 1.02, 0.58);
+        from.set(-1, 0.04, -0.38);
+        to.set(0.98, 0.02, 0.48);
         roll = 1.56;
       } else if (style === "follow") {
         // Pure razor reverse-horizontal flash
-        start.set(0.36, 1.04, 0.34);
-        finish.set(-0.32, 1.12, 0.62);
-        from.set(0.94, 0.06, 0.24);
-        to.set(-0.88, 0.12, 0.56);
+        start.set(0.42, 1.02, 0.32);
+        finish.set(-0.38, 1.14, 0.68);
+        from.set(0.96, 0.06, 0.12);
+        to.set(-0.92, 0.12, 0.56);
         roll = -1.58;
       } else if (finisher || special) {
         // 夢斷 / 一閃: lightning vertical split from high stillness
-        start.set(-0.24, 1.54, 0.22);
-        finish.set(0.14, 0.82, 0.7);
-        from.set(-0.42, 0.78, -0.44);
-        to.set(0.24, -0.34, 0.94);
+        start.set(-0.26, 1.62, 0.22);
+        finish.set(0.18, 0.78, 0.78);
+        from.set(-0.46, 0.82, -0.52);
+        to.set(0.28, -0.34, 0.94);
         roll = 0.36;
       }
     }
 
     const bind = s.bound ? up * smooth((age - s.bound) / 0.067) : 0;
     roll *= up;
-    grip.lerp(start.lerp(finish, swing), up);
+    const arcOut = thrust ? 0 : (H ? 0.08 : 0.07) * sin(PI * swing);
+    grip.lerp(start.lerp(finish, swing).add(V(0, 0, arcOut)), up);
     blade.lerp(
       from
         .lerp(to, swing)
-        .add(V(0, 0, thrust ? 0 : (H ? 0.82 : 0.54) * sin(PI * swing))),
+        .add(V(0, 0, thrust ? 0 : (H ? 0.96 : 0.64) * sin(PI * swing))),
       up,
     );
     if (s.bindCut) {
@@ -467,12 +524,12 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
     if (!H) {
       const zanshin = sin(PI * settle) ** 2;
       if (hero === 5) {
-        // 無心 serene crisp chiburi / horizontal zanshin
-        grip.lerp(V(0.22, 0.9, 0.28), zanshin * 0.68);
-        blade.lerp(V(0.68, -0.14, 0.72), zanshin * 0.58);
+        // 無心 serene crisp chiburi (血振殘心) flick before returning to sheath
+        grip.lerp(V(0.26, 0.92, 0.28), zanshin * 0.78);
+        blade.lerp(V(0.76, -0.22, 0.62), zanshin * 0.72);
       } else {
-        grip.lerp(V(0.18, 0.94, 0.3), zanshin * 0.62);
-        blade.lerp(V(-0.52, 0.06, 0.86), zanshin * 0.54);
+        grip.lerp(V(0.22, 0.96, 0.3), zanshin * 0.68);
+        blade.lerp(V(-0.56, 0.08, 0.84), zanshin * 0.6);
       }
     }
     grip.y += 0.016 * shiver;
@@ -545,6 +602,8 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
   q.multiply(new Quaternion().setFromAxisAngle(axis, roll));
   const pose = {
     hip,
+    lift,
+    spin,
     lean,
     tilt,
     twist,
@@ -571,6 +630,8 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
     pose.q.slerp(old.q, mix);
     for (const k of [
       "hip",
+      "lift",
+      "spin",
       "lean",
       "tilt",
       "twist",

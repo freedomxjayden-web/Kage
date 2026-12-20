@@ -128,7 +128,17 @@ export function effects(scene, actors, camera, rim) {
   );
   const otherCue = cue.clone(),
     otherOutline = outline.clone();
-  group.add(outline, otherCue, otherOutline);
+  // Silver-white Iaido stillness-charge glint (無心 居合就緒寒光)
+  const iaiCue = new T.Sprite(
+    new T.SpriteMaterial({
+      map,
+      color: new T.Color(5.2, 7.4, 9.5),
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+    }),
+  );
+  iaiCue.visible = false;
+  group.add(outline, otherCue, otherOutline, iaiCue);
 
   const streak = new T.OctahedronGeometry(1),
     leaf = new T.IcosahedronGeometry(1, 0);
@@ -251,6 +261,7 @@ export function effects(scene, actors, camera, rim) {
       otherOutline.visible =
       cue.visible =
       outline.visible =
+      iaiCue.visible =
         false;
     for (const p of [...pool, ...waves, ...arcs, ...decals]) {
       p.mesh.visible = false;
@@ -328,20 +339,68 @@ export function effects(scene, actors, camera, rim) {
   }
 
   function notify(kind, f, b) {
+    if (kind === "feint") {
+      // Wuxia phantom-cancel afterimage (虛招殘影)
+      ghost[f.renderIndex].show(0.32);
+      const pos = new V(f.x, 0.14, f.z);
+      burst("dust", pos, 10, f.id ? "cyan" : "gold", 1.35);
+      const w = waves.find((x) => x.life <= 0) || waves[0];
+      w.mesh.visible = true;
+      w.mesh.position.set(f.x, 0.05, f.z);
+      w.mesh.rotation.set(-Math.PI / 2, 0, 0);
+      w.mesh.material.color.setRGB(2.2, 2.4, 3.2);
+      w.life = w.total = 0.22;
+      w.max = 0.95;
+      return;
+    }
     if (kind === "release") {
-      dark = 0.54;
+      dark = 0.56;
       const pos = new V(f.x, 1.15, f.z);
-      triggerFlash(pos, f.id ? 0x66e8ff : 0xff8a30, 22, 0.32);
-      spawnArc(pos, f.yaw, Math.PI * 0.5, 0, f.id ? "cyan" : "gold", 1.8, 0.5);
-      burst("leaf", pos, 14, f.id ? "cyan" : "crimson", 1.25);
-      if (f.id) ghost[f.renderIndex].show(0.42);
+      triggerFlash(pos, f.id ? 0x66e8ff : 0xff8a30, 24, 0.34);
+      spawnArc(pos, f.yaw, Math.PI * 0.5, 0, f.id ? "cyan" : "gold", 1.95, 0.65);
+      burst("leaf", pos, 16, f.id ? "cyan" : "crimson", 1.35);
+      ghost[f.renderIndex].show(0.42);
       return;
     }
     if (kind === "swing") {
       const finisher = f.style === "finisher" || f.style === "special";
-      // Light agile combo fighters leave crisp ghost echoes on combos & finishers!
-      if (f.id && (finisher || f.style === "follow"))
-        ghost[f.renderIndex].show(finisher ? 0.34 : 0.2);
+      const pos = new V(f.x, 1.05, f.z);
+      if (f.id && (finisher || f.style === "follow" || f.draw))
+        ghost[f.renderIndex].show(finisher || f.draw ? 0.36 : 0.22);
+      // Per-school wuxia Sword-Qi & wind bursts
+      if (f.draw) {
+        // 無心 拔刀一閃: blinding horizontal moonlight slash arc + flash
+        spawnArc(pos, f.yaw, Math.PI * 0.5, 0, "cyan", 2.05, 3.6);
+        triggerFlash(pos, 0x9ceeff, 18, 0.2);
+        burst("leaf", pos, 10, "cyan", 1.5);
+      } else if (f.hero === 0 && (finisher || f.style === "sweep")) {
+        // 赤鬼 破月／霸王裂空: colossal crimson-gold crescent + ground dust
+        spawnArc(
+          pos,
+          f.yaw,
+          f.style === "sweep" ? Math.PI * 0.5 : 0.3,
+          0,
+          "crimson",
+          finisher ? 1.85 : 1.45,
+          2.6,
+        );
+        burst("dust", new V(f.x, 0.08, f.z), 12, "crimson", 1.55);
+      } else if (f.hero === 1 && (finisher || f.style === "thrust")) {
+        // 雪月 疾風三連／牙突: razor ice-cyan wind crescent
+        spawnArc(pos, f.yaw, Math.PI * 0.44, 0.25, "cyan", 1.6, 3.2);
+      } else if (f.hero === 2 && finisher) {
+        // 影鴉 飛羽亂舞／雙星: twin crossed X-scissor blade arcs
+        spawnArc(pos, f.yaw, Math.PI * 0.36, 0.55, "cyan", 1.55, 2.8);
+        spawnArc(pos, f.yaw, Math.PI * 0.64, -0.55, "gold", 1.55, 2.8);
+      } else if (f.hero === 3 && (f.style === "thrust" || finisher)) {
+        // 白鶴 穿雲／槍尖突刺: piercing wind shock-ring
+        spawnArc(pos, f.yaw, Math.PI * 0.5, 0, "cyan", 1.45, 3.8);
+        burst("dust", new V(f.x, 0.08, f.z), 8, "cyan", 1.3);
+      } else if (f.hero === 4 && (finisher || f.style === "sweep")) {
+        // 不動 八方風／山嵐橫掃: sweeping 360° golden-jade vortex
+        spawnArc(pos, f.yaw, Math.PI * 0.5, 0, "gold", finisher ? 2.1 : 1.65, 1.4);
+        burst("leaf", pos, 14, "gold", 1.5);
+      }
       return;
     }
     if (kind === "miss") return;
@@ -480,7 +539,7 @@ export function effects(scene, actors, camera, rim) {
 
   const up = new V(0, 1, 0),
     dir = new V();
-  function step(dt, sim, enemy, localPlayer) {
+  function step(dt, sim, enemy, localPlayer, players = null) {
     group.visible = true;
     elapsed += dt;
     t += sim;
@@ -503,6 +562,17 @@ export function effects(scene, actors, camera, rim) {
 
     showCue(cue, outline, enemy);
     showCue(otherCue, otherOutline, localPlayer);
+    // 無心 Iaido stillness charge glint right at his katana hilt
+    const iai = players?.find(
+      (f) => f.hero === 5 && f.action === "idle" && f.still >= 0.42,
+    );
+    iaiCue.visible = !!iai;
+    if (iai) {
+      const a = actors[iai.renderIndex];
+      iaiCue.position.copy(point(a.grips[1]));
+      const pulse = 0.34 + 0.14 * Math.sin(t * 14);
+      iaiCue.scale.setScalar(pulse);
+    }
     function showCue(cue, outline, enemy) {
       cue.visible = enemy?.action === "attack" && enemy.cued && !enemy.swung;
       outline.visible = cue.visible;
