@@ -680,6 +680,23 @@ export function createAudio() {
     if (kind === "hit") {
       const part = b?.hitPart || "";
       const special = f.style === "special";
+      if (f.style === "bash") {
+        // Heavy blunt hilt/shoulder slam into opponent's chest/guard
+        taiko(56, 0.52, pan);
+        armorRattle(pan, 0.24);
+        noiseBurst({
+          freqStart: 1200,
+          freqEnd: 90,
+          duration: 0.24,
+          volume: 0.42,
+          q: 0.85,
+          pan,
+          wet: 0.32,
+          attack: 0.004,
+          useWhite: true,
+        });
+        return;
+      }
       if (special || !b?.hp) duckAmbience(0.65);
       // Heavy sub-impact + armor/flesh tear + crisp edge bite
       taiko(

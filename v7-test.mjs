@@ -183,6 +183,56 @@ for (let k = 0; k < 3; k++)
     }
     assert.ok(good.length, "drill " + k + " hero " + i);
   }
+// Verify all 5 directional + 3-button wuxia mixups (虛實變招 / 破勢撞擊 / 穿影閃斬 / 化守為撞 / 卸力滑步)
+{
+  // 1. Soft-feint: cut -> directional thrust mid wind-up
+  const sf = new Duel(0);
+  sf.input("attack", 0, 0);
+  for (let i = 0; i < 12; i++) sf.step(dt, 0, 0, false);
+  sf.input("attack", 1, 0);
+  assert.equal(sf.p.style, "thrust");
+  assert.equal(sf.p.softFeinted, true);
+  assert.equal(sf.p.feints, 1);
+
+  // 2. Wind-up Forward+Block -> bash crushes passive guard by +48 posture
+  const fb = new Duel(0);
+  fb.p.x = -0.65;
+  fb.e.x = 0.65;
+  fb.input("attack", 0, 0);
+  for (let i = 0; i < 12; i++) fb.step(dt, 0, 0, false);
+  fb.input("block", 1, 0);
+  assert.equal(fb.p.style, "bash");
+  fb.input("block", 0, 0, fb.e);
+  fb.e.age = 0.22; // past perfect window -> passive guard
+  for (let i = 0; i < 55; i++) fb.step(dt, 0, 0, false);
+  assert.ok(fb.e.posture >= 44, "bash posture crush: " + fb.e.posture);
+
+  // 3. Dodge-cancel slash: forward/side dodge -> dashCut, back dodge -> retreat
+  const dc = new Duel(1);
+  dc.input("dodge", 1, 0);
+  for (let i = 0; i < 20; i++) dc.step(dt, 0, 0, false);
+  dc.input("attack", 0, 0);
+  assert.equal(dc.p.style, "dashCut");
+
+  const bc = new Duel(1);
+  bc.input("dodge", -1, 0);
+  for (let i = 0; i < 20; i++) bc.step(dt, 0, 0, false);
+  bc.input("attack", 0, 0);
+  assert.equal(bc.p.style, "retreat");
+
+  // 4 & 5. Guard-cancel: Forward+Attack -> bash, Dodge -> slip-step
+  const gb = new Duel(1);
+  gb.input("block", 0, 0);
+  for (let i = 0; i < 12; i++) gb.step(dt, 0, 0, false);
+  gb.input("attack", 1, 0);
+  assert.equal(gb.p.style, "bash");
+
+  const gd = new Duel(1);
+  gd.input("block", 0, 0);
+  for (let i = 0; i < 12; i++) gd.step(dt, 0, 0, false);
+  gd.input("dodge", 0, 1);
+  assert.equal(gd.p.action, "dodge");
+}
 console.log(
-  "V7 passed: timing, defense, counter, draw, replay, 84 strikes, 36 pairings, 18 drills",
+  "V7 passed: timing, defense, counter, draw, replay, 84 strikes, 36 pairings, 18 drills, 5 mixups",
 );

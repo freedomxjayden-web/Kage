@@ -94,7 +94,11 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
     hurt * sin(a * PI * 2.5) +
     fatigue * 0.22 * sin(t * 4);
   const dead = action === "dead" ? smooth(age / 0.72) : 0;
-  const lowThrust = !H && action === "attack" && style === "thrust" ? drive : 0;
+  const lowThrust =
+    action === "attack" &&
+    ((!H && style === "thrust") || style === "dashCut" || style === "bash")
+      ? drive
+      : 0;
   const heavyFin =
     action === "attack" && (style === "finisher" || style === "special")
       ? 1
@@ -108,7 +112,8 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
   let lift = 0;
   if (action === "attack") {
     const leapArc = sin(PI * swing) * up;
-    if (hero === 0 && style === "special") lift = 0.24 * leapArc;
+    if (style === "dashCut") lift = 0.09 * leapArc;
+    else if (hero === 0 && style === "special") lift = 0.24 * leapArc;
     else if (hero === 0 && style === "finisher") lift = 0.14 * leapArc;
     else if (hero === 1 && style === "special") lift = 0.16 * leapArc;
     else if (hero === 2 && (style === "finisher" || style === "special"))
@@ -282,7 +287,21 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
       finisher = style === "finisher";
     let start, finish, from, to;
 
-    if (hero === 0) {
+    if (style === "bash") {
+      // 破勢撞擊: forceful forward hilt/shoulder ram crashing straight through passive guard
+      start = V(-0.24, 0.96, 0.26);
+      finish = V(0.14, 1.0, 0.86);
+      from = V(-0.82, 0.22, 0.52);
+      to = V(0.72, 0.12, 0.68);
+      roll = 1.42;
+    } else if (style === "dashCut") {
+      // 穿影閃斬: explosive low-to-high gliding ambush cleave straight out of dodge momentum
+      start = V(-0.42, 0.78, 0.28);
+      finish = V(0.38, 1.24, 0.78);
+      from = V(-0.96, -0.2, 0.1);
+      to = V(0.78, 0.44, 0.84);
+      roll = 1.52;
+    } else if (hero === 0) {
       // 0 · 赤鬼 (重甲大刀): colossal overhead deep-squat draw -> earth-splitting cleaves & leaping 破月 slam
       start = V(-0.42, 1.66, 0.26);
       finish = V(0.3, 0.78, 0.72);

@@ -367,8 +367,17 @@ export function effects(scene, actors, camera, rim) {
       const pos = new V(f.x, 1.05, f.z);
       if (f.id && (finisher || f.style === "follow" || f.draw))
         ghost[f.renderIndex].show(finisher || f.draw ? 0.36 : 0.22);
-      // Per-school wuxia Sword-Qi & wind bursts
-      if (f.draw) {
+      // Per-school & mixup wuxia Sword-Qi & wind bursts
+      if (f.style === "bash") {
+        // 破勢撞擊: heavy golden guard-crushing shock-cone + ground dust
+        spawnArc(pos, f.yaw, Math.PI * 0.5, 0, "gold", 1.5, 2.2);
+        burst("dust", new V(f.x, 0.08, f.z), 12, "gold", 1.5);
+        triggerFlash(pos, 0xffc654, 15, 0.16);
+      } else if (f.style === "dashCut") {
+        // 穿影閃斬: razor diagonal ambush flash + shadow ghost
+        ghost[f.renderIndex].show(0.32);
+        spawnArc(pos, f.yaw, Math.PI * 0.42, 0.35, "cyan", 1.65, 3.4);
+      } else if (f.draw) {
         // 無心 拔刀一閃: blinding horizontal moonlight slash arc + flash
         spawnArc(pos, f.yaw, Math.PI * 0.5, 0, "cyan", 2.05, 3.6);
         triggerFlash(pos, 0x9ceeff, 18, 0.2);

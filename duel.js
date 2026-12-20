@@ -133,6 +133,7 @@ function snapshot(f) {
 function enter(f, action, total = 0) {
   f.passing = false;
   f.feintRead = false;
+  f.softFeinted = false;
   f.still = 0;
   f.bindCut = false;
   f.bound = false;
@@ -155,41 +156,118 @@ export function cancelLead(f) {
   return 0;
 }
 function finish(f) {
-      if (f.action === "attack" && ["cut", "sweep"].includes(f.style)) {
-        f.chain = f.id ? 0.5 : 0.42;
-        f.chainStep = 1;
-      } else if (f.action === "attack" && f.style === "follow") {
-        f.chain = f.id ? 0.52 : 0.45;
-        f.chainStep = 2;
-      } else {
-        f.chainStep = 0;
-      }
+  if (
+    f.action === "attack" &&
+    ["cut", "sweep", "thrust", "dashCut", "bash"].includes(f.style)
+  ) {
+    f.chain = f.id ? 0.54 : 0.46;
+    f.chainStep = 1;
+  } else if (f.action === "attack" && f.style === "follow") {
+    f.chain = f.id ? 0.54 : 0.48;
+    f.chainStep = 2;
+  } else {
+    f.chainStep = 0;
+  }
   if (f.action === "block") f.cool = 0.19;
   enter(f, "idle");
 }
+const dirAttack = (x, z, chain, chainStep) =>
+  Math.abs(z) > 0.55
+    ? "sweep"
+    : x > 0.45
+      ? "thrust"
+      : x < -0.45
+        ? "retreat"
+        : chain > 0
+          ? chainStep >= 2
+            ? "finisher"
+            : "follow"
+          : "cut";
 function decide(f, button, x, z, emit) {
   if (button === "block" && (f.cool > 0 || f.action === "block")) return false;
+  let forcedStyle = null,
+    fastFeint = false,
+    blendSnap = null;
   if (f.action !== "idle") {
-    const canFeint =
+    const inWindFeint =
       f.action === "attack" &&
       f.style !== "special" &&
-      (button === "block" || button === "dodge") &&
+      f.style !== "bash" &&
       f.age > 0.04 &&
       f.age < f.wind * 0.56 &&
       f.posture < 88;
-    if (canFeint) {
-      f.posture = Math.min(95, f.posture + 10);
+    // 1. Soft-Feint (虛實變招): during attack wind-up, hold a DIFFERENT direction + Attack to whip into a new angle!
+    const hasDir = Math.abs(x) > 0.45 || Math.abs(z) > 0.55;
+    const altStyle = hasDir ? dirAttack(x, z, 0, 0) : null;
+    if (
+      inWindFeint &&
+      button === "attack" &&
+      !f.softFeinted &&
+      altStyle &&
+      altStyle !== f.style
+    ) {
+      blendSnap = snapshot(f);
+      f.posture = Math.min(95, f.posture + 14);
       f.feints++;
+      f.feintTag = "虛實變招";
       if (emit) emit("feint", f);
+      forcedStyle = altStyle;
+      fastFeint = true;
+      enter(f, "idle");
+      f.softFeinted = true;
+    } else if (inWindFeint && (button === "block" || button === "dodge")) {
+      // 2. Attack wind-up feint: Forward+Block -> 破勢撞擊 (bash), Block -> 收刀見切, Dir+Dodge -> 殘影變步
+      blendSnap = snapshot(f);
+      f.posture = Math.min(95, f.posture + (button === "block" && x > 0.45 ? 8 : 10));
+      f.feints++;
+      if (button === "block" && x > 0.45) {
+        f.feintTag = "破勢變招";
+        if (emit) emit("feint", f);
+        button = "attack";
+        forcedStyle = "bash";
+      } else {
+        f.feintTag = button === "block" ? "收刀見切" : "殘影變步";
+        if (emit) emit("feint", f);
+      }
+      enter(f, "idle");
+    } else if (
+      // 3. Dodge-Cancel Slash (穿影閃斬 / 回馬削): press Attack past 38% of dodge for instant strike!
+      f.action === "dodge" &&
+      button === "attack" &&
+      f.age >= f.w.evade * 0.38
+    ) {
+      blendSnap = snapshot(f);
+      forcedStyle = f.dx < -0.45 || x < -0.45 ? "retreat" : "dashCut";
+      fastFeint = forcedStyle === "retreat";
+      enter(f, "idle");
+    } else if (
+      // 4. Guard-Cancel (化守為撞 / 卸力滑步): from active block, Forward+Attack -> bash, Dodge -> slip-step!
+      f.action === "block" &&
+      f.age > 0.05 &&
+      f.age < f.w.guard &&
+      f.posture < 88 &&
+      ((button === "attack" && x > 0.45) || button === "dodge")
+    ) {
+      blendSnap = snapshot(f);
+      if (button === "attack") {
+        f.posture = Math.min(95, f.posture + 8);
+        forcedStyle = "bash";
+      } else {
+        f.posture = Math.min(95, f.posture + 8);
+        f.feintTag = "卸力滑步";
+        if (emit) emit("feint", f);
+      }
       enter(f, "idle");
     } else {
-      // Light katana / dual-blade hit-confirmed combo flow: chain seamlessly into follow/finisher!
+      // 5. Branching Combo Flow: light agile weapons flow seamlessly on hit-confirm into directional follow-ups!
       const hitChain =
         f.action === "attack" &&
         f.resolved &&
         f.id === 1 &&
         button === "attack" &&
-        ["cut", "sweep", "follow"].includes(f.style);
+        ["cut", "sweep", "thrust", "dashCut", "bash", "follow"].includes(
+          f.style,
+        );
       const lead = hitChain ? 0.155 : cancelLead(f);
       if (f.age + 1e-8 < f.total - lead) return false;
       finish(f);
@@ -199,19 +277,9 @@ function decide(f, button, x, z, emit) {
   let w = f.w;
   if (button === "attack") {
     let style =
-      f.power > 0
+      f.power > 0 && forcedStyle !== "bash"
         ? "special"
-        : Math.abs(z) > 0.55
-          ? "sweep"
-          : x > 0.45
-            ? "thrust"
-            : x < -0.45
-              ? "retreat"
-              : f.chain > 0
-                ? f.chainStep >= 2
-                  ? "finisher"
-                  : "follow"
-                : "cut";
+        : forcedStyle || dirAttack(x, z, f.chain, f.chainStep);
     f.style = style;
     f.counterSource = style === "special" ? f.powerSource : null;
     f.attacks++;
@@ -223,25 +291,38 @@ function decide(f, button, x, z, emit) {
       retreat: [w.wind * 0.74, w.recovery, w.reach, f.hero === 3 ? -0.58 : -0.44, 0.84],
       follow: [w.wind * 0.78, w.recovery + 0.04, w.reach + 0.05, 0.36, 1.15],
       cut: [w.wind, w.recovery, w.reach, 0.26, 1],
+      dashCut: [w.wind * 0.68, w.recovery * 0.92, w.reach + 0.04, 0.68, 0.96],
+      bash: [f.id ? 0.21 : 0.24, 0.34, 1.48, 0.96, 0.28],
     }[style];
-    f.draw = f.hero === 5 && style === "cut" && f.still >= 0.5;
+    f.draw = f.hero === 5 && style === "cut" && !fastFeint && f.still >= 0.5;
+    const feintMult = fastFeint ? 0.74 : 1;
     f.wind =
-      wind -
+      wind * feintMult -
       (f.draw ? 0.118 : 0) -
       (f.hero === 3 && style === "thrust" ? 0.068 : 0);
     f.rangeHint =
-      range + (f.hero === 2 ? 0.37 : 0.71) + (style === "thrust" || f.draw ? 0.52 : 0);
+      range +
+      (f.hero === 2 ? 0.37 : 0.71) +
+      (style === "thrust" || f.draw ? 0.52 : 0);
     f.range = range;
 
     f.advance =
       advance +
       (f.hero === 2 && advance > 0 ? 0.22 : 0) +
+      (fastFeint && advance > 0 ? 0.16 : 0) +
       (f.draw ? 0.58 : 0);
-    f.damage = Math.round(w.damage * mult * (f.draw ? 1.4 : 1));
+    f.damage =
+      style === "bash"
+        ? 4
+        : Math.round(w.damage * mult * (f.draw ? 1.4 : 1));
+    const keepSoft = f.softFeinted;
     f.power = f.chain = f.chainStep = 0;
     enter(f, "attack", f.wind + recovery);
+    f.softFeinted = keepSoft;
+    if (blendSnap) f.contact = blendSnap;
   } else if (button === "block" && f.cool <= 0) {
     enter(f, "block", w.guard + 0.21);
+    if (blendSnap) f.contact = blendSnap;
   } else if (button === "dodge") {
     let d = Math.hypot(x, z);
     f.dx = d > 0.2 ? x / d : -1;
@@ -250,6 +331,7 @@ function decide(f, button, x, z, emit) {
     f.path = false;
     f.originRig = sample(f, f.time || 0);
     enter(f, "dodge", w.evade);
+    if (blendSnap) f.contact = blendSnap;
   } else return false;
   return true;
 }
@@ -375,6 +457,17 @@ export class Duel {
         decide(a, "dodge", 0.55, this.rng() < 0.5 ? 1 : -1, this.emit);
         this.aiWait = 0.22;
       }
+    }
+    if (
+      a.action === "dodge" &&
+      a.passing &&
+      a.age >= a.w.evade * 0.48 &&
+      d < a.w.reach + 0.48 &&
+      this.level >= 1
+    ) {
+      decide(a, "attack", 0.6, 0, this.emit);
+      this.aiWait = a.total + 0.14;
+      return;
     }
     if (a.action !== "idle") return;
     if (a.power > 0 && a.age > 0.09) {
@@ -576,16 +669,19 @@ export class Duel {
         p = (f.age - f.wind + span) / span;
       if (p > 0 && p < 1) {
         forward = (f.advance * Math.sin(Math.PI * p) * Math.PI) / (2 * span);
-        const pole = f.hero === 3 || f.hero === 4;
-        const stopGap = pole
-          ? f.hero === 3
-            ? 2.28
-            : 1.82
-          : f.style === "special"
-            ? 1.27
-            : f.style === "thrust"
-              ? 1.12
-              : 1.06;
+        const pole = (f.hero === 3 || f.hero === 4) && f.style !== "bash";
+        const stopGap =
+          f.style === "bash"
+            ? 1.0
+            : pole
+              ? f.hero === 3
+                ? 2.28
+                : 1.82
+              : f.style === "special"
+                ? 1.27
+                : f.style === "thrust"
+                  ? 1.12
+                  : 1.06;
         if (pole && distance(f, b) < stopGap && f.style !== "retreat") {
           forward = -Math.min(
             (stopGap - distance(f, b)) / dt,
@@ -689,9 +785,11 @@ export class Duel {
     } else if (blocking && a.style !== "special") {
       b.blocks++;
       const poiseDmg =
-        edgePressure +
-        (a.id === 0 ? 38 : 22) +
-        (a.style === "finisher" ? 16 : 0);
+        a.style === "bash"
+          ? 48
+          : edgePressure +
+            (a.id === 0 ? 38 : 22) +
+            (a.style === "finisher" ? 16 : 0);
       b.posture = Math.min(100, b.posture + poiseDmg);
       if (b.posture >= 100) {
         b.posture = 0;
@@ -706,8 +804,8 @@ export class Duel {
         push(b, a, 5.4, hit);
         this.emit("guardBreak", a, b);
       } else {
-        a.bound = a.age;
-        push(b, a, 3.25, hit);
+        if (a.style !== "bash") a.bound = a.age;
+        push(b, a, a.style === "bash" ? 5.2 : 3.25, hit);
         this.emit("guard", b, a);
       }
     } else {
@@ -747,12 +845,14 @@ export class Duel {
       b.posture = Math.min(
         95,
         b.posture +
-          edgePressure +
-          flank +
-          (a.hero === 2 && a.combo > 1 ? 12 : 0) +
-          (a.id === 0 ? 22 : 14) +
-          (part === "頭部" ? 18 : 0) +
-          (a.style === "finisher" ? 16 : 0),
+          (a.style === "bash"
+            ? 34
+            : edgePressure +
+              flank +
+              (a.hero === 2 && a.combo > 1 ? 12 : 0) +
+              (a.id === 0 ? 22 : 14) +
+              (part === "頭部" ? 18 : 0) +
+              (a.style === "finisher" ? 16 : 0)),
       );
       if (armored && b.hp > 0) {
         if (a.hero === 3 || a.hero === 4) a.bound = a.age;
@@ -767,9 +867,11 @@ export class Duel {
             ? 8.4
             : a.style === "finisher"
               ? 6.4
-              : a.id === 0
-                ? 4.6
-                : 3.4,
+              : a.style === "bash"
+                ? 5.2
+                : a.id === 0
+                  ? 4.6
+                  : 3.4,
           hit,
         );
         const struck = snapshot(b);
@@ -779,9 +881,11 @@ export class Duel {
           b.hp
             ? a.style === "finisher"
               ? 0.42
-              : part === "頭部"
-                ? 0.36
-                : 0.285
+              : a.style === "bash"
+                ? 0.38
+                : part === "頭部"
+                  ? 0.36
+                  : 0.285
             : 99,
         );
         b.contact = struck;

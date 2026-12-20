@@ -58,6 +58,8 @@ const names = {
   follow: "連斬",
   finisher: "終結斬",
   special: "反擊",
+  dashCut: "穿影閃斬",
+  bash: "破勢撞擊",
 };
 let contract,
   tape,
@@ -379,7 +381,7 @@ function feedback(kind, f, b, damage) {
   const pan = panOf(b || f);
   cameraRig.event(kind, f, b);
   if (kind === "feint") {
-    if (isPlayer) message("虛招變勢", 0.4);
+    if (isPlayer) message(f.feintTag || "虛招變勢", 0.44);
     fx.notify(kind, f, b);
     sfx.combat(kind, f, b, panOf(f));
     return;
@@ -460,6 +462,8 @@ function feedback(kind, f, b, damage) {
       retreat: "退斬",
       cut: "斬擊",
       thrust: "突刺",
+      dashCut: "穿影閃斬",
+      bash: "破勢撞擊",
     };
     const tag = b.counter
       ? " · 破綻斬"
@@ -919,10 +923,14 @@ function hud(game = duel) {
   if (info <= 0) $("feedback").textContent = "";
   const f = game.p;
   $("chain").textContent = f.chainStep
-    ? "斬擊　›　第" + (f.chainStep + 1) + "段"
+    ? "第" + (f.chainStep + 1) + "段變勢：斬連擊 · 前刺 · 側掃 · 後退"
     : f.action === "attack" && f.style === "finisher"
-      ? "第三段"
-      : "";
+      ? "終結斬"
+      : f.action === "attack" && f.style === "bash"
+        ? "破勢撞擊"
+        : f.action === "attack" && f.style === "dashCut"
+          ? "穿影閃斬"
+          : "";
   $("lesson").textContent = isTraining()
     ? coach || contract.hint
     : config.mode === 2
@@ -1056,10 +1064,10 @@ function posePlayers(stepped, game = duel) {
 
 function guide() {
   const [l, k, j] = prefs.keys.map((x) => x.slice(-1));
-  return `<p><b>間合</b>　搖桿或 WASD 移動。向對手推進逼，上下繞圈。近身斜前閃可換邊。</p>
- <p><b>斬擊 ${j}</b>　原地連按三段，前推突刺、後拉退斬、上下橫掃。段數代表招式進度，連擊只計有效命中。起手前段可按閃避或格擋變招，消耗 12 點架勢餘量。</p>
- <p><b>格擋 ${l} ／ 閃避 ${k}</b>　刀柄金光後，命中前約 0.13 秒防守。完美防守後 1.85 秒內再斬使出特殊技。連續硬擋令架勢條升至 100 就會破防。停手可回復。</p>
- <p><b>流派</b>　${roster[selected].tip} 赤鬼橫掃、終結及特殊技出刀有霸體，特殊反擊可穿透。刀尖擦傷較輕，刃心與背擊增加架勢壓力。</p>
+  return `<p><b>間合與基礎斬擊 ${j}</b>　WASD／搖桿移動。原地三連斬、前＋${j} 突刺、後＋${j} 退斬、上下＋${j} 橫掃；連段中途推任意方向＋${j} 可自由變勢分支。</p>
+ <p><b>五大武俠變招（方向 × 三鍵）</b>　① <b>虛實變招</b>：起手前段轉方向再按 ${j}，中途改道加速出刀；② <b>破勢撞擊</b>：起手前段按 前＋${l}（或格擋中按 前＋${j}），直接撞碎龜縮防禦（重創 48 點架勢）；③ <b>穿影閃斬</b>：閃避中後段按 ${j}，前／側閃接高速突襲斬、後閃接回馬削；④ <b>收刀見切</b>：起手前段按 ${l} 假動作轉守；⑤ <b>卸力滑步</b>：格擋中按方向＋${k} 即刻側滑脫身。</p>
+ <p><b>格擋 ${l} ／ 閃避 ${k}</b>　刀柄金光後、命中前約 0.13 秒防守觸發完美見切，1.85 秒內再斬發動門派必殺。架勢條滿 100 即破防硬直。</p>
+ <p><b>流派</b>　${roster[selected].tip} 赤鬼橫掃、終結及特殊技出刀有霸體，特殊反擊可穿透。</p>
  <p><b>本地雙人</b>　一人 WASD 配合 ${j}／${k}／${l}，二人方向鍵配合 1／2／3。手掣一人用左搖桿、A 斬擊、B 閃避、LB 格擋。Esc 暫停，F2 調校。</p>`;
 }
 function pauseText() {
