@@ -55,6 +55,7 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
   const step = evade(s),
     dodge = step.plant;
   const hurt = action === "hurt" ? sin(PI * Math.sqrt(a)) : 0;
+  const tsuba = action === "tsuba" ? smooth(age / 0.08) : 0;
   const hitPart = s.hitPart || "";
   const headHit = hitPart === "頭部" ? hurt : 0;
   const guardBroken = hitPart === "破防" ? hurt : 0;
@@ -98,7 +99,8 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
     breath * 0.58 +
     linePose.lean +
     step.lean +
-    block * 0.065 -
+    block * 0.065 +
+    tsuba * 0.19 -
     recoil * 0.155 +
     ring * 0.036 -
     hurt * 0.39 * (s.recoilZ ?? 1) -
@@ -118,6 +120,7 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
     linePose.sink -
     step.drop -
     block * (H ? 0.11 : 0.092) -
+    tsuba * 0.145 -
     recoil * 0.072 -
     hurt * 0.13 -
     guardBroken * 0.145 -
@@ -244,9 +247,39 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
   grip.y += armHit * 0.18 - legHit * 0.19;
   blade.x += armHit * 0.49;
   blade.y += headHit * 0.42 - legHit * 0.19;
+  if (tsuba) {
+    // Tsubazeriai (鍔迫合): locked blade guards straining shoulder-to-shoulder
+    const strain = sin(t * 74) * 0.009 * tsuba;
+    grip.lerp(V(0.02 + strain, 1.08 + strain * 0.6, 0.44), tsuba);
+    blade.lerp(V(-0.28 + strain * 4, 0.72, 0.64), tsuba);
+  }
   if (s.victory) {
-    grip.lerp(V(-0.22, 0.88, 0.31), s.victory);
-    blade.lerp(V(-0.59, 0.04, -0.75), s.victory);
+    // 3-stage Samurai Victory Ritual: 殘心 (0..0.3) -> 血振 Chiburi (0.3..0.65) -> 納刀 Noto (0.65..1.0)
+    const v = s.victory;
+    const chiburi = smooth((v - 0.28) / 0.22) * (1 - smooth((v - 0.54) / 0.16));
+    const noto = smooth((v - 0.6) / 0.34);
+    const flick = smooth((v - 0.42) / 0.14);
+    // Zanshin poised low vigilance
+    grip.lerp(V(-0.18, 0.94, 0.44), smooth(v / 0.25) * (1 - noto));
+    blade.lerp(V(-0.24, 0.22, 0.92), smooth(v / 0.25) * (1 - noto));
+    // Chiburi sharp downward-outward blood flick
+    if (chiburi > 0) {
+      grip.lerp(V(-0.32, 1.02 - flick * 0.18, 0.38), chiburi);
+      blade.lerp(
+        V(-0.22 - flick * 0.68, 0.62 - flick * 0.96, 0.72 - flick * 0.44),
+        chiburi,
+      );
+    }
+    // Noto calm sheathing back to the left-hip scabbard (or poised carry for polearms)
+    if (noto > 0) {
+      if (hero === 3 || hero === 4) {
+        grip.lerp(V(-0.22, 1.06, 0.36), noto);
+        blade.lerp(V(0.16, 0.84, 0.52), noto);
+      } else {
+        grip.lerp(V(0.22, 0.99, 0.42), noto);
+        blade.lerp(V(0.18, -0.22, -0.95), noto);
+      }
+    }
   }
   grip.x += stagger * 0.034;
   blade.y += breath * 0.33 + 0.009 * stagger;

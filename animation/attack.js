@@ -20,7 +20,12 @@ export function phases(f, H) {
   const t = f.age,
     // Pronounced martial-arts anticipation hold ("定勢") right before explosive launch
     top = Math.min(start * 0.28, H ? 0.115 : 0.072);
-  const load = ease(t / Math.max(0.04, start - top));
+  const load =
+    f.hero === 5 &&
+    ((f.style === "bash" && f.contact?.action === "block") ||
+      (f.style === "dashCut" && f.contact?.action === "dodge"))
+      ? 1
+      : ease(t / Math.max(0.04, start - top));
   const settle = ease((t - end - hold) / Math.max(0.04, f.total - end - hold));
   const up = load * (1 - settle);
   const curve = H ? whipHeavy : whipLight;
@@ -78,6 +83,10 @@ export function swingPath(grip, blade, key, p, hero) {
   if (hero === 2) hand.x += key.name === "reverse" ? -0.105 : 0.112;
   if (hero === 3 || hero === 4) hand.z -= 0.052;
   grip.lerp(hand, up);
+  if (hero === 5 && settle) {
+    grip.z += up * (1 - up) * 0.66;
+    grip.x += up * (1 - up) * 0.36;
+  }
   const point = new Vector3(...from);
   if (axial) point.lerp(new Vector3(...to), swing);
   else {
@@ -89,8 +98,24 @@ export function swingPath(grip, blade, key, p, hero) {
   }
   blade.normalize().lerp(point.normalize(), up);
   // Circumvent the face on return. The drawn sword first clears the hip.
-  const opposed = hero === 5 || key.name === "dashCut" || key.name === "rising";
-  blade.z += up * (1 - up) * (opposed ? 2.9 : settle ? 1.8 : 1.56);
-  if (hero === 5 && !settle && key.name === "draw")
-    blade.z -= up * (1 - up) * 0.67;
+  const opposed = key.name === "dashCut" || key.name === "rising";
+  if (hero === 5) {
+    blade.x +=
+      up * (1 - up) * (key.axial ? 1.5 : key.name === "bash" ? -0.6 : 0.4);
+    blade.y += up * (1 - up) * (key.name === "bash" ? 0.15 : 0.45);
+  }
+  blade.z +=
+    up *
+    (1 - up) *
+    (hero === 5
+      ? settle
+        ? 0.85
+        : key.name === "bash"
+          ? 0
+          : 1.45
+      : opposed
+        ? 2.9
+        : settle
+          ? 1.8
+          : 1.56);
 }

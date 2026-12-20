@@ -336,15 +336,25 @@ export function effects(scene, actors, camera, rim) {
       p.life = p.total =
         (metal ? 0.28 : dust ? 0.45 : 0.65) * (0.7 + Math.random() * 0.65);
       if (metal) {
-        if (palette === "cyan")
+        if (palette === "blood") {
+          // Deep Sanjuro crimson blood droplets & dark sumi-ink flecks (non-glowing visceral spray)
+          const dark = Math.random() < 0.35;
           m.material.color.setRGB(
-            1.1 + Math.random() * 1.5,
-            4.6 + Math.random() * 2,
-            7.2,
+            dark ? 0.45 : 1.55 + Math.random() * 0.7,
+            dark ? 0.04 : 0.09 + Math.random() * 0.08,
+            dark ? 0.06 : 0.1 + Math.random() * 0.08,
           );
-        else if (palette === "crimson")
-          m.material.color.setRGB(7.5, 1.3 + Math.random() * 1.6, 0.32);
-        else m.material.color.setRGB(7.2, 3.2 + Math.random() * 2.4, 0.65);
+        } else if (palette === "steel") {
+          // Razor cold white-silver steel glint sparks
+          m.material.color.setRGB(
+            4.8 + Math.random() * 1.4,
+            5.0 + Math.random() * 1.4,
+            5.6 + Math.random() * 1.2,
+          );
+        } else {
+          // Authentic forged-steel white-gold sparks on blade-to-blade clash/parry
+          m.material.color.setRGB(6.2, 4.4 + Math.random() * 1.8, 1.8 + Math.random() * 0.9);
+        }
       } else if (!dust) {
         // Stage-reactive environmental debris (sakura / rain mist / snow / moonlight / maple / embers)
         const stageDebris = [
@@ -376,10 +386,11 @@ export function effects(scene, actors, camera, rim) {
     a.mesh.visible = true;
     a.mesh.position.copy(pos);
     a.mesh.rotation.set(pitch, yaw, roll);
-    if (palette === "cyan") a.mesh.material.color.setRGB(1.2, 4.8, 7.6);
-    else if (palette === "crimson")
-      a.mesh.material.color.setRGB(7.6, 1.4, 0.35);
-    else a.mesh.material.color.setRGB(7.4, 4.2, 1.0);
+    if (palette === "steel" || palette === "cyan")
+      a.mesh.material.color.setRGB(3.2, 3.6, 4.2);
+    else if (palette === "blood" || palette === "crimson")
+      a.mesh.material.color.setRGB(2.6, 0.32, 0.28);
+    else a.mesh.material.color.setRGB(3.6, 2.8, 1.6);
     a.v.set(Math.sin(yaw) * speed, 0, Math.cos(yaw) * speed);
     a.life = a.total = 0.27;
     a.max = scaleMax;
@@ -394,6 +405,19 @@ export function effects(scene, actors, camera, rim) {
   }
 
   function notify(kind, f, b) {
+    if (kind === "chiburi") {
+      // Authentic samurai Chiburi (血振): flick a crisp spray of crimson blood droplets off the sword tip!
+      const tipPos = point(actors[f.renderIndex].tip);
+      burst("spark", tipPos, 18, "blood", 0.95);
+      return;
+    }
+    if (kind === "tsuba") {
+      // Tsubazeriai (鍔迫合) grinding steel sparks between locked guards!
+      const mid = new V((f.x + b.x) * 0.5, 1.12, (f.z + b.z) * 0.5);
+      burst("spark", mid, 8, "gold", 0.72);
+      triggerFlash(mid, 0xffe8b8, 10, 0.1);
+      return;
+    }
     if (kind === "feint") {
       // Wuxia phantom-cancel afterimage (虛招殘影)
       ghost[f.renderIndex].show(0.32);
@@ -498,31 +522,35 @@ export function effects(scene, actors, camera, rim) {
       ink = Math.max(ink, parry || guardBreak || special ? 0.28 : 0.18);
     if (dodge) ghost[f.renderIndex].show(0.4);
     const pos = dodge ? new V(f.origin.x, 0.1, f.origin.z) : f.impact.at;
-    const palette =
-      parry || clash || guardBreak || armorHit || special
-        ? "gold"
-        : f.id
-          ? "cyan"
-          : "crimson";
+    const isSteelContact = parry || clash || guardBreak || armorHit || guard;
+    const palette = isSteelContact
+      ? "gold"
+      : kind === "hit"
+        ? "blood"
+        : "steel";
 
-    // Massive HDR spark blast + shockwave petals + ground dust burst
+    // Steel-on-steel throws white-hot sparks; blade-into-flesh sprays dark crimson blood mist!
     burst(
       dodge ? "leaf" : "spark",
       pos,
       dodge
-        ? 16
+        ? 12
         : parry || guardBreak || special
-          ? 44
+          ? 38
           : clash || finisher
-            ? 33
+            ? 28
             : armorHit
-              ? 28
+              ? 24
               : guard
-                ? 16
-                : 12,
+                ? 18
+                : 20,
       palette,
-      parry || special || guardBreak ? 1.38 : finisher ? 1.22 : 1.0,
+      parry || special || guardBreak ? 1.32 : kind === "hit" ? 1.08 : 0.96,
     );
+    if (kind === "hit") {
+      // Extra fine dark blood-ink mist + directional burst on lethal steel cuts
+      burst("spark", pos, special || finisher ? 26 : 12, "blood", 0.72);
+    }
 
     if (
       parry ||
@@ -532,62 +560,56 @@ export function effects(scene, actors, camera, rim) {
       finisher ||
       (!f.id && kind === "hit")
     ) {
-      burst("leaf", pos, !f.id && !finisher ? 8 : 14, palette, 1.35);
+      burst("leaf", pos, !f.id && !finisher ? 7 : 12, palette, 1.3);
       burst(
         "dust",
         new V(pos.x, 0.06, pos.z),
-        !f.id ? 16 : 10,
+        !f.id ? 14 : 9,
         palette,
-        !f.id ? 1.6 : 1.35,
+        !f.id ? 1.45 : 1.2,
       );
     }
 
-    // Dynamic 3D impact lighting
+    // Restrained realistic steel/impact lighting (NO neon rave flash!)
     if (!dodge) {
-      const hex =
-        palette === "cyan"
-          ? 0x62ebff
-          : palette === "crimson"
-            ? 0xff5a22
-            : 0xffd56e;
+      const hex = isSteelContact ? 0xffe2a8 : 0xd4422a;
       triggerFlash(
         pos,
         hex,
-        parry || guardBreak || special ? 28 : finisher || clash ? 22 : 13,
-        parry || guardBreak || special ? 0.28 : 0.17,
+        parry || guardBreak || special ? 18 : clash || finisher ? 14 : 8,
+        parry || guardBreak || special ? 0.22 : 0.14,
       );
     }
 
-    // Impact shockwave ring (plus secondary ground ring on heavy clashes/slams)
-    const w = waves.find((w) => w.life <= 0) || waves[0];
-    w.mesh.visible = true;
-    w.mesh.position.copy(pos);
-    w.mesh.material.color.setRGB(
-      palette === "cyan" ? 1.2 : 4.2,
-      palette === "cyan" ? 4.4 : palette === "crimson" ? 1.4 : 2.6,
-      palette === "cyan" ? 6.8 : 0.65,
-    );
-    if (dodge) w.mesh.rotation.set(-Math.PI / 2, 0, 0);
-    else w.mesh.quaternion.copy(camera.quaternion);
-    w.life = w.total =
-      special || dodge || guardBreak || parry ? 0.31 : finisher ? 0.24 : 0.17;
-    w.max =
-      special || guardBreak
-        ? 1.25
-        : parry || finisher || clash
-          ? 0.92
-          : dodge
+    // Restrained monochrome shock-ripple ONLY on high-climax moments (zero arcade neon rings on regular hits!)
+    if (parry || clash || guardBreak || special || dodge) {
+      const w = waves.find((w) => w.life <= 0) || waves[0];
+      w.mesh.visible = true;
+      w.mesh.position.copy(pos);
+      w.mesh.material.color.setRGB(
+        isSteelContact ? 2.8 : 2.1,
+        isSteelContact ? 2.4 : 2.2,
+        isSteelContact ? 1.6 : 2.5,
+      );
+      if (dodge) w.mesh.rotation.set(-Math.PI / 2, 0, 0);
+      else w.mesh.quaternion.copy(camera.quaternion);
+      w.life = w.total = special || guardBreak || parry ? 0.24 : 0.18;
+      w.max =
+        special || guardBreak
+          ? 1.05
+          : parry || clash
             ? 0.78
-            : 0.48;
+            : 0.62;
+    }
 
-    if (special || guardBreak || parry || finisher) {
+    if (special || guardBreak || parry) {
       const gWave = waves.find((x) => x.life <= 0) || waves[1];
       gWave.mesh.visible = true;
       gWave.mesh.position.set(pos.x, 0.04, pos.z);
       gWave.mesh.rotation.set(-Math.PI / 2, 0, 0);
-      gWave.mesh.material.color.setRGB(4.5, 2.2, 0.75);
-      gWave.life = gWave.total = 0.34;
-      gWave.max = special || guardBreak ? 1.85 : 1.35;
+      gWave.mesh.material.color.setRGB(2.4, 2.0, 1.4);
+      gWave.life = gWave.total = 0.26;
+      gWave.max = special || guardBreak ? 1.45 : 1.1;
     }
 
     if (

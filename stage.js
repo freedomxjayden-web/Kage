@@ -351,17 +351,18 @@ export function stage(scene, dome) {
 // Store real sword positions to trace the cutting edge, even when time slows.
 export function trail(scene, actor) {
   const heavy = actor.id === 0;
+  // Cold forged-steel samurai blade trails (restrained silver-white edge + sumi-ink smoke, NO arcade neon!)
   const heroPalettes = [
-    [0x8f0f15, 0xff3b14, 0xffe388, 0xff8c28], // 0 赤鬼: blazing crimson-gold
-    [0x128ae8, 0x42ebff, 0xffffff, 0xb8f8ff], // 1 雪月: razor ice cyan-white
-    [0x3d1278, 0x8c4bff, 0xe8dcff, 0xa87aff], // 2 影鴉: phantom violet-indigo
-    [0x28629c, 0x7ac4f0, 0xf6fcff, 0x9ed8f8], // 3 白鶴: silver-azure crane mist
-    [0x135e46, 0x35b882, 0xffe07d, 0x52d69a], // 4 不動: mountain jade & amber
-    [0x566078, 0xd8e6fa, 0xfff8dc, 0xc2d4ec], // 5 無心: pure moonlight silver-gold
+    [0x1a0c0e, 0x7e1e1a, 0xf2ece4, 0xc97654], // 0 赤鬼: dark iron-blood & cold steel
+    [0x141c26, 0x628096, 0xf6fbff, 0xc2d8e8], // 1 雪月: frost steel & pale mist
+    [0x12101a, 0x3b3452, 0xe8e6f2, 0x8e86a8], // 2 影鴉: shadow ink & silver steel
+    [0x1c2430, 0x768fa6, 0xf8fbff, 0xcfdce8], // 3 白鶴: cold silver & crane mist
+    [0x151e1a, 0x5c5338, 0xf4eee0, 0xb8a072], // 4 不動: antique bronze-ink & steel
+    [0x101318, 0x9aa8bc, 0xffffff, 0xd8e2ee], // 5 無心: pure moonlight steel flash
   ];
   const gradient = (
     heroPalettes[actor.hero] || heroPalettes[heavy ? 0 : 1]
-  ).map((c) => new T.Color(c).multiplyScalar(heavy ? 2.0 : 2.15));
+  ).map((c) => new T.Color(c).multiplyScalar(heavy ? 1.35 : 1.5));
   let lastSample = -1;
   const N = 12,
     subdivisions = 4,

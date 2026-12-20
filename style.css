@@ -471,6 +471,34 @@ aside:after {
   border-color: #ffe39a;
   box-shadow: 0 0 10px #ff5626;
 }
+body.kurosawa #world,
+body.kurosawa #sky,
+body.kurosawa #dust {
+  filter: grayscale(1) contrast(1.26) brightness(0.95);
+}
+#letterbox {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+#letterbox i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  background: #07060a;
+  transition: height 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#letterbox i:first-child {
+  top: 0;
+}
+#letterbox i:last-child {
+  bottom: 0;
+}
+body.cinema-bars #letterbox i {
+  height: 9.2vh;
+}
 #vignette {
   position: fixed;
   inset: 0;

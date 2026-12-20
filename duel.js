@@ -389,6 +389,31 @@ export class Duel {
   }
   input(key, x = 0, z = 0, f = this.p) {
     if (this.ended) return "ignored";
+    // Interactive Tsubazeriai (鍔迫合) locked-blade struggle!
+    if (f.action === "tsuba") {
+      if (f.age < 0.12) return "ignored";
+      const other = f === this.p ? this.e : this.p;
+      if (key === "attack") {
+        const snap = snapshot(other);
+        enter(other, "hurt", 0.52);
+        other.contact = snap;
+        other.posture = Math.min(99, other.posture + 28);
+        push(other, f, 5.2);
+        const selfSnap = snapshot(f);
+        enter(f, "idle");
+        f.contact = selfSnap;
+        f.power = 1.45;
+        f.powerSource = "tsuba";
+        this.emit("tsubaWin", f, other);
+        return "executed";
+      }
+      if (key === "dodge") {
+        enter(other, "idle");
+        enter(f, "idle");
+        return decide(f, "dodge", -1, z, this.emit) ? "executed" : "ignored";
+      }
+      return "ignored";
+    }
     if (decide(f, key, x, z, this.emit)) return "executed";
     if (settings.buffer > 0) {
       f.queued = { key, x, z, ttl: settings.buffer / 1000 };
@@ -444,6 +469,10 @@ export class Duel {
     ) {
       decide(a, "attack", 0.6, 0, this.emit);
       this.aiWait = a.total + 0.14;
+      return;
+    }
+    if (a.action === "tsuba") {
+      if (a.age >= [0.38, 0.29, 0.21][this.level]) this.input("attack", 0, 0, a);
       return;
     }
     if (a.action !== "idle") return;
@@ -587,13 +616,29 @@ export class Duel {
       f.guardAge = null;
       f.guardForce = 0;
     }
-    f.still = f.action === "idle" && Math.hypot(x, z) < 0.1 ? f.still + dt : 0;
+    const prevStill = f.still || 0;
+    f.still = f.action === "idle" && Math.hypot(x, z) < 0.1 ? prevStill + dt : 0;
+    if (f.hero === 5 && prevStill < 0.5 && f.still >= 0.5)
+      this.emit("koiguchi", f, b);
     for (let k of ["cool", "power", "chain", "deflect", "comboTimer"])
       f[k] = Math.max(0, f[k] - dt);
     if (f.comboTimer <= 0) f.combo = 0;
     if (f.chain <= 0) f.chainStep = 0;
     if (f.action === "idle" && f.posture > 0)
       f.posture = Math.max(0, f.posture - 15 * dt);
+    if (f.action === "tsuba") {
+      f.tsubaSpark = (f.tsubaSpark || 0) - dt;
+      if (f.slot === 0 && f.tsubaSpark <= 0) {
+        f.tsubaSpark = 0.12;
+        this.emit("tsuba", f, b);
+      }
+      if (f.age >= f.total) {
+        const snap = snapshot(f);
+        enter(f, "hurt", 0.28);
+        f.contact = snap;
+        push(f, b, 4.4);
+      }
+    }
     if (f.action !== "idle" && f.age >= f.total) {
       const previous =
         f.action === "dodge" && f.total < f.w.evade ? snapshot(f) : null;
@@ -772,12 +817,13 @@ export class Duel {
       this.emit("miss", b, a);
     } else if (blocking && a.style !== "special") {
       b.blocks++;
-      const poiseDmg =
-        a.style === "bash"
+      const poiseDmg = Math.round(
+        (a.style === "bash"
           ? 48
           : edgePressure +
             (a.id === 0 ? 38 : 22) +
-            (a.style === "finisher" ? 16 : 0);
+            (a.style === "finisher" ? 16 : 0)) * (this.lethal ? 1.45 : 1),
+      );
       b.posture = Math.min(100, b.posture + poiseDmg);
       if (b.posture >= 100) {
         b.posture = 0;
@@ -818,9 +864,23 @@ export class Duel {
             : tip
               ? 0.9
               : 1;
-      const rawDamage = Math.round(
-        a.damage * (armored ? 0.55 : counterHit ? 1.25 : zone),
-      );
+      const lethalKill =
+        this.lethal &&
+        a.style !== "bash" &&
+        !armored &&
+        (part === "頭部" ||
+          counterHit ||
+          rear ||
+          a.draw ||
+          a.style === "special" ||
+          a.style === "finisher");
+      const rawDamage = lethalKill
+        ? maxHP
+        : Math.round(
+            a.damage *
+              (armored ? 0.55 : counterHit ? 1.25 : zone) *
+              (this.lethal && a.style !== "bash" ? 2.5 : 1),
+          );
       b.lastHit = {
         move: a.style,
         phase: phase(b),
@@ -905,14 +965,21 @@ export class Duel {
         b.previous.edges,
       );
     if (clash && (!ab || clash.t <= ab.t) && (!ba || clash.t <= ba.t)) {
+      const closeLock = distance(a, b) < 1.48;
       for (const f of this.players) {
         const pose = snapshot(f);
-        enter(f, "hurt", 0.32);
+        if (closeLock) {
+          enter(f, "tsuba", 0.56);
+          f.tsubaSpark = 0.08;
+        } else {
+          enter(f, "hurt", 0.32);
+          push(f, f === a ? b : a, 5.2 - 2 * clash.angle);
+        }
         f.contact = pose;
         f.impact = clash;
-        push(f, f === a ? b : a, 5.2 - 2 * clash.angle);
       }
       this.emit("clash", a, b);
+      if (closeLock) this.emit("tsuba", a, b);
     } else if (ab && (!ba || ab.t <= ba.t)) this.strike(a, b, ab);
     else if (ba) this.strike(b, a, ba);
   }

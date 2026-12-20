@@ -4,26 +4,29 @@ const rad = Math.PI / 180;
 const vec = (a) => new Vector3(...a);
 // Local +Z faces the rival. The right side of the weapon plane is -X.
 // Grip centre, tip direction and axial roll. Keep the blade outside the face.
+// Authentic Koryu Five Kamae (古流五構):
+// 0 赤鬼: Jōdan-no-kamae (上段火構) | 1 雪月: Chūdan Seigan (中段青眼構) | 2 影鴉: Waki-gamae (脇構藏鋒)
+// 3 白鶴: Chūdan Yari (長槍鎖喉構) | 4 不動: Hassō-no-kamae (八相橫截構) | 5 無心: Sheathed Iai (左腰真納刀構)
 const ready = [
-  [[-0.19, 1.235, 0.465], [-0.11, 0.72, 0.69], 0.32],
-  [[-0.09, 1.095, 0.5], [0.28, 0.31, 0.92], 0.13],
-  [[0.38, 1.13, 0.53], [0.39, 0.23, 0.91], 0.68],
-  [[-0.18, 1.055, 0.32], [0.32, 0.35, 0.88], 0.15],
-  [[-0.22, 1.105, 0.375], [0.75, 0.26, 0.61], 0.75],
-  [[-0.3, 1.015, 0.315], [-0.93, -0.18, 0.3], 0.42],
+  [[-0.22, 1.38, 0.47], [-0.14, 0.78, 0.62], 0.28],
+  [[-0.04, 1.07, 0.49], [0.06, 0.28, 0.96], 0.08],
+  [[0.36, 1.04, 0.48], [0.44, 0.2, 0.87], 0.68],
+  [[-0.18, 1.055, 0.34], [0.16, 0.32, 0.93], 0.14],
+  [[-0.24, 1.16, 0.39], [0.58, 0.56, 0.59], 0.65],
+  [[0.24, 0.995, 0.43], [0.18, -0.22, -0.95], 0.38],
 ];
 export function stance(hero, breath, sway, charge, menu) {
   const [hand, tip, roll] = ready[hero],
     grip = vec(hand),
     blade = vec(tip);
   if (menu) {
-    grip.x += 0.036;
-    blade.x += hero === 0 ? -0.15 : 0.19;
-    if (hero === 5) blade.set(-0.83, -0.17, -0.49);
+    grip.x += hero === 5 ? 0.02 : 0.036;
+    blade.x += hero === 0 ? -0.14 : hero === 5 ? 0.06 : 0.14;
+    if (hero === 5) blade.set(0.24, -0.32, -0.91);
   }
-  grip.y += breath * 0.87 - charge * 0.062;
-  grip.z += sway * 0.6 - charge * 0.034;
-  grip.x += sway * 0.28 - charge * 0.044;
+  grip.y += breath * 0.87 - charge * 0.058;
+  grip.z += sway * 0.6 + (hero === 5 ? charge * 0.042 : -charge * 0.034);
+  grip.x += sway * 0.28 - (hero === 5 ? 0 : charge * 0.044);
   blade.y += breath * 0.33;
   return { grip, blade, roll };
 }
@@ -187,7 +190,7 @@ const cuts = {
   iaiReverse: [
     [0.43, 1.04, 0.26],
     [0, 1.08, 0.88],
-    [-0.42, 1.14, 0.48],
+    [-0.4, 1.14, 0.56],
     [0.91, 0.04, -0.4],
     [-0.94, 0.08, 0.34],
     -1.56,
@@ -200,7 +203,7 @@ const sequence = [
   ["twinCross", "reverse", "dashCut", "sweep"], // 2 影鴉: 雙牙斜剪 → 暗影反挑 → 飛羽突掠 → 雙星橫絞
   ["spear", "spearLow", "spearHigh", "spearHigh"], // 3 白鶴: 中門直點 → 遊龍下挑 → 鶴唳穿雲 (純槍法)
   ["halberdArc", "reverse", "sweep", "cleave"], // 4 不動: 山嵐大橫掃 → 迴風反斬 → 八方風 → 斷岳重劈
-  ["draw", "iaiReverse", "rising", "cleave"], // 5 無心: 居合一閃 → 反手一字橫斷 → 夢斷上挑 → 一閃直劈
+  ["draw", "iaiReverse", "rising", "draw"], // 5 無心: 居合一閃 → 反手一字橫斷 → 夢斷上挑 → 寂光一閃
 ];
 export function keyPose(hero, style) {
   const n = ["cut", "follow", "finisher", "special"].indexOf(style);

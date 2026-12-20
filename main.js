@@ -380,6 +380,24 @@ function feedback(kind, f, b, damage) {
   }
   const pan = panOf(b || f);
   cameraRig.event(kind, f, b);
+  if (kind === "tsuba") {
+    if (isPlayer) message("鍔迫合！快按斬擊搶先手", 0.55);
+    fx.notify(kind, f, b);
+    sfx.combat(kind, f, b, pan);
+    return;
+  }
+  if (kind === "tsubaWin") {
+    message((isPlayer ? "" : isLocal() ? "二人・" : "對手・") + "壓刀破勢！", 0.72);
+    slow = Math.max(slow, 0.18);
+    fx.notify("parry", f, b);
+    sfx.combat(kind, f, b, pan);
+    return;
+  }
+  if (kind === "koiguchi") {
+    if (isPlayer) message("鯉口解鎖 · 居合就緒", 0.55);
+    sfx.combat(kind, f, b, panOf(f));
+    return;
+  }
   if (kind === "feint") {
     if (isPlayer) message(f.feintTag || "虛招變勢", 0.44);
     fx.notify(kind, f, b);
@@ -437,7 +455,7 @@ function feedback(kind, f, b, damage) {
     totalParries += duel.p.parries;
     if (duel.result > 0) wins[0]++;
     else if (duel.result < 0) wins[1]++;
-    over = 1.48;
+    over = 2.25;
     return;
   }
   const perfect = kind === "parry" || kind === "perfectDodge";
@@ -784,6 +802,7 @@ function swap(home) {
   cameraRig.reset();
   dim = 1;
   $("vignette")?.classList.remove("danger");
+  document.body.classList.remove("cinema-bars");
 }
 $("back").onclick = () => {
   swap(true);
@@ -803,6 +822,7 @@ function startRound() {
   lights.intensity = [0.85, 0.58, 1.1, 0.42, 0.94, 0.64][place];
 
   duel = new Duel(selected, feedback, Math.random, rival, level);
+  duel.lethal = config.mode === 6;
   if (selected === rival) duel.e.renderIndex = mirrorActor(rival);
   cast.forEach(
     (a, i) => (a.root.visible = i === selected || i === duel.e.renderIndex),
@@ -834,11 +854,11 @@ function startRound() {
       : "電腦";
   bars.forEach(
     (bar) =>
-      (bar.querySelector(".seals").hidden = ![0, 5].includes(config.mode)),
+      (bar.querySelector(".seals").hidden = ![0, 5, 6].includes(config.mode)),
   );
 
   acc = stop = slow = over = info = 0;
-  ready = 1.25;
+  ready = 1.35;
   bars.forEach(
     (bar, i) =>
       (bar.querySelector("strong").textContent = duel.players[i].w.name),
@@ -895,25 +915,31 @@ function hud(game = duel) {
                 : "";
   });
   $("timer").textContent = isTraining() ? "∞" : Math.ceil(game.clock);
-  const roundLabel = ![0, 5].includes(config.mode)
+  const roundLabel = ![0, 5, 6].includes(config.mode)
     ? contract.title
     : wins[0] === 1 && wins[1] === 1
       ? "決勝局"
       : roundNo === 1
-        ? "第一回合"
-        : "第二回合";
+        ? config.mode === 6
+          ? "真劍 · 立合"
+          : "第一回合 · 立合"
+        : "第二回合 · 立合";
   $("prompt").textContent =
-    over > 0.25 && [0, 5].includes(config.mode) && wins[0] < 2 && wins[1] < 2
+    over > 0.25 && [0, 5, 6].includes(config.mode) && wins[0] < 2 && wins[1] < 2
       ? duel.result > 0
-        ? "回合勝"
+        ? "勝"
         : duel.result < 0
-          ? "回合敗"
+          ? "敗"
           : "平局"
-      : ready > 0.62
+      : ready > 0.58
         ? roundLabel
         : ready > 0
-          ? "決鬥"
+          ? "拔刀！"
           : "";
+  document.body.classList.toggle(
+    "cinema-bars",
+    !menu && (ready > 0.22 || over > 0.2),
+  );
   $("vignette")?.classList.toggle(
     "danger",
     !menu && game && game.p.hp > 0 && game.p.hp <= 36,
@@ -955,7 +981,7 @@ function play(dt) {
       startRound();
       return;
     }
-    if (![0, 5].includes(config.mode) || wins[0] >= 2 || wins[1] >= 2) {
+    if (![0, 5, 6].includes(config.mode) || wins[0] >= 2 || wins[1] >= 2) {
       finishMatch();
       sfx.gong();
     } else {
@@ -1008,10 +1034,25 @@ function play(dt) {
   }
   if (duel.ended && duel.result) {
     const winner = duel.result > 0 ? duel.p : duel.e;
-    winner.victory =
-      winner.action === "idle"
-        ? Math.min(1, (winner.victory || 0) + dt * 2.5)
-        : 0;
+    if (winner.action === "idle") {
+      const prevV = winner.victory || 0;
+      winner.victory = Math.min(1, prevV + dt * 0.56);
+      // Trigger Chiburi blood-flick VFX/SFX & Noto scabbard click at exact choreography beats!
+      if (prevV < 0.48 && winner.victory >= 0.48) {
+        fx.notify("chiburi", winner);
+        sfx.combat("chiburi", winner, null, panOf(winner));
+      }
+      if (
+        prevV < 0.9 &&
+        winner.victory >= 0.9 &&
+        winner.hero !== 3 &&
+        winner.hero !== 4
+      ) {
+        sfx.combat("koiguchi", winner, null, panOf(winner));
+      }
+    } else {
+      winner.victory = 0;
+    }
   }
   poseTime = duel.time;
   posePlayers(stepped);

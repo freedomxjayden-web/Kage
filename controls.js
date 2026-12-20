@@ -10,6 +10,7 @@ export function setupOptions(resize, buttons) {
     ["flash", "強光特效"],
     ["haptics", "手機震動"],
     ["cinema", "特寫及震動"],
+    ["kurosawa", "黑澤明模式"],
     ["side", "左手斬擊"],
     ["large", "放大觸控鍵"],
     ["music", "音樂", 100],
@@ -22,6 +23,7 @@ export function setupOptions(resize, buttons) {
   function apply() {
     document.body.classList.toggle("lefty", prefs.side);
     document.body.classList.toggle("largeKeys", prefs.large);
+    document.body.classList.toggle("kurosawa", !!prefs.kurosawa);
     settings.noFlash = !prefs.flash;
     settings.steady = !prefs.cinema;
     buttons.forEach(

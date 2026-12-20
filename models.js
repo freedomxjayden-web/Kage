@@ -708,8 +708,8 @@ function face(parent, H, hero) {
         );
       }
     }
-    // Kabuto
-    lames(b, 0.037, 0.157, 0.165, 5, 0.033, 0.014, 0.95, tau - 0.95, 25, ink);
+    // Kabuto with wide sweeping Sengoku Shikoro (大弧外張錣)
+    lames(b, 0.039, 0.168, 0.178, 5, 0.036, 0.02, 0.88, tau - 0.88, 28, ink);
     b.shell(
       ink,
       [
@@ -1204,6 +1204,37 @@ function torso(root, H, hero) {
       b.stud(brass, f * 0.138, 0.397, 0.134, 0.025, 0.027, 0.013);
       b.stud(gold, f * 0.138, 0.397, 0.145, 0.012);
     }
+    if (hero === 0 || hero === 3) {
+      // Sengoku warlord sleeveless Jimbaori (陣羽織) draped open-front brocade lapels
+      const jimCol = hero === 3 ? 0xe8e2d5 : 0x5c1015;
+      const jimTrim = hero === 3 ? 0x527ea3 : gold;
+      for (let f of [-1, 1]) {
+        b.stroke(
+          jimCol,
+          [
+            [f * 0.135, 0.515, 0.02],
+            [f * 0.155, 0.455, 0.128],
+            [f * 0.145, 0.305, 0.168],
+            [f * 0.155, 0.165, 0.158],
+          ],
+          [0.024, 0.038, 0.042, 0.036],
+          8,
+          0,
+        );
+        b.stroke(
+          jimTrim,
+          [
+            [f * 0.118, 0.505, 0.05],
+            [f * 0.122, 0.435, 0.152],
+            [f * 0.112, 0.295, 0.184],
+            [f * 0.122, 0.168, 0.176],
+          ],
+          0.006,
+          6,
+          1,
+        );
+      }
+    }
     for (let j = 0; j < 2; j++)
       b.stroke(
         hero === 3 ? 0x6f93b8 : gold,
@@ -1383,31 +1414,80 @@ function torso(root, H, hero) {
     belt.stud(gold, 0.071 * f, -0.136, 0.234, 0.014, 0.02, 0.014);
   }
   belt.stud(trimBright, 0, 0.089, 0.187, 0.027, 0.033, 0.02, 0);
-  // Physical lacquered waist scabbard (刀鞘 Saya) for 無心 (Iaido) & 雪月 (Katana)
-  if (hero === 5 || hero === 1) {
-    const sayaColor = hero === 5 ? 0x16121a : 0x142236;
-    const sayaPts = [
-      [-0.215, 0.055, 0.145],
-      [-0.228, 0.015, -0.08],
-      [-0.235, -0.055, -0.38],
-      [-0.238, -0.145, -0.68],
-      [-0.236, -0.255, -0.94],
-    ];
-    belt.stroke(sayaColor, sayaPts, [0.021, 0.02, 0.019, 0.017, 0.015], 10, 1);
-    // Gold koiguchi (mouth collar), kurikata cord ring, and kojiri end-cap
-    belt.stud(gold, -0.215, 0.056, 0.15, 0.022, 0.024, 0.014);
-    belt.stud(gold, -0.236, -0.255, -0.945, 0.016, 0.016, 0.016);
+  // Historical Left-Hip (+X) Daishō Scabbards (大小雙刀: Katana Saya + companion Wakizashi)
+  if (hero === 5 || hero === 1 || hero === 0) {
+    const sayaColor = hero === 5 ? 0x15121a : hero === 1 ? 0x142238 : 0x260d12;
+    // Main katana saya angled naturally forward-up across the LEFT obi hip (+X)
+    const sayaPts =
+      hero === 5
+        ? [
+            [0.2, 0.088, 0.27],
+            [0.218, 0.036, 0.04],
+            [0.232, -0.024, -0.22],
+            [0.244, -0.082, -0.49],
+            [0.256, -0.142, -0.76],
+          ]
+        : [
+            [0.185, 0.078, 0.225],
+            [0.215, 0.025, 0.02],
+            [0.238, -0.055, -0.24],
+            [0.256, -0.145, -0.49],
+            [0.27, -0.24, -0.71],
+          ];
     belt.stroke(
-      hero === 5 ? 0x8b1616 : trimAccent,
+      sayaColor,
+      sayaPts,
+      hero === 5
+        ? [0.025, 0.024, 0.023, 0.021, 0.019]
+        : [0.022, 0.021, 0.02, 0.018, 0.016],
+      10,
+      1,
+    );
+    // Gold koiguchi (mouth collar) & kojiri end-cap
+    const k0 = sayaPts[0],
+      k1 = sayaPts[sayaPts.length - 1];
+    belt.stud(gold, k0[0], k0[1] + 0.003, k0[2] + 0.008, 0.026, 0.028, 0.015);
+    belt.stud(gold, k1[0], k1[1] - 0.002, k1[2] - 0.005, 0.018, 0.018, 0.018);
+    // Sageo woven silk cord tying the kurigata cleat into the obi sash
+    belt.stroke(
+      hero === 5 ? 0x8b1616 : hero === 0 ? gold : trimAccent,
       [
-        [-0.205, 0.048, 0.06],
-        [-0.232, 0.032, -0.04],
-        [-0.22, -0.04, -0.16],
+        [0.178, 0.068, 0.135],
+        [0.212, 0.052, 0.04],
+        [0.195, -0.018, -0.06],
+        [0.175, -0.095, -0.02],
       ],
-      0.007,
+      0.0075,
       6,
       0,
     );
+    // Companion Wakizashi (脇差) tucked inside on 雪月 & 赤鬼 (true samurai Daishō)
+    if (hero === 1 || hero === 0) {
+      belt.stroke(
+        sayaColor,
+        [
+          [0.145, 0.115, 0.22],
+          [0.185, 0.065, 0.04],
+          [0.215, 0.0, -0.18],
+          [0.235, -0.07, -0.35],
+        ],
+        [0.016, 0.016, 0.015, 0.013],
+        8,
+        1,
+      );
+      // Wrapped wakizashi hilt (tsuka) + mini tsuba protruding from left obi
+      belt.stud(gold, 0.14, 0.122, 0.235, 0.022, 0.024, 0.008);
+      belt.stroke(
+        hero === 0 ? 0x5c1116 : navy,
+        [
+          [0.14, 0.122, 0.238],
+          [0.115, 0.155, 0.35],
+        ],
+        0.014,
+        8,
+        0,
+      );
+    }
   }
   // Sleek character-specific neck silhouette
   if (H) {
@@ -1533,53 +1613,86 @@ function limb(root, H, f, hero = H ? 0 : 1) {
       : ([x, y, z, a], t, j, v) => cloth([x * 0.795, y, z * 0.794, a], t, j, v),
   );
   if (H)
+    // Wide flared Sengoku Kusazuri (寬幅草摺甲裙) cascading outward over armored thighs
     lames(
       b,
-      -0.024,
-      0.143,
-      0.172,
+      -0.018,
+      0.158,
+      0.186,
       5,
-      0.054,
-      0.006,
-      -2.2,
-      2.2,
-      14,
+      0.058,
+      0.013,
+      -2.25,
+      2.25,
+      16,
       hero === 3 ? 0xcbd2dc : hero === 4 ? 0x1d2922 : ink,
     );
   else {
+    // Authentic wide pleated samurai Hakama (寬摺武士袴) flaring downward with crisp box-pleats!
+    const hakamaCol = hero === 1 ? 0x18253d : hero === 5 ? 0x1b1d26 : 0x151320;
+    const flare = hero === 2 ? 0.88 : 1.0;
     b.shell(
-      clothMain,
+      hakamaCol,
       [
-        [-0.418, 0.128, 0.142],
-        [-0.352, 0.134, 0.146],
-        [-0.154, 0.128, 0.136],
-        [0.023, 0.108, 0.118],
+        [-0.445, 0.196 * flare, 0.212 * flare],
+        [-0.36, 0.184 * flare, 0.198 * flare],
+        [-0.2, 0.164 * flare, 0.178 * flare],
+        [-0.06, 0.144 * flare, 0.156 * flare],
+        [0.028, 0.122, 0.132],
       ],
-      52,
+      60,
       0,
       ([x, y, z, a], t, j, v) => {
-        const folds = sin(t * 11 + 0.18 * v) + 0.28 * sin(t * 22 + 0.35 * v);
+        // Sharp pleated origami folds (hakama hida) deeper near bottom hem
+        const depth = 1 - v;
+        const pleat = Math.abs(sin(t * 5.5)) * 2 - 1;
+        const fold = pleat * (0.042 + 0.05 * depth) + 0.015 * sin(t * 11);
         return [
-          x * (1 + 0.018 * folds),
-          y + 0.005 * cos(6 * t),
-          z * (1 + 0.015 * folds),
-          a * (0.9 + 0.08 * folds),
+          x * (1 + fold),
+          y + 0.006 * cos(5 * t),
+          z * (1 + fold * 0.92),
+          a * (0.86 + 0.14 * pleat),
         ];
       },
-      -0.46 * f + (f < 0 ? -4 : 0),
-      -0.46 * f + (f < 0 ? 0 : 4),
+      -PI,
+      PI,
     );
-    for (let i = 0; i < 3; i++)
+    // Draped Haori / Kosode coat tails overhanging the upper hakama on 雪月 & 無心
+    if (hero === 1 || hero === 5) {
+      b.shell(
+        clothMain,
+        [
+          [-0.34, 0.175, 0.188],
+          [-0.22, 0.162, 0.174],
+          [-0.08, 0.144, 0.154],
+          [0.032, 0.124, 0.134],
+        ],
+        48,
+        0,
+        ([x, y, z, a], t, j, v) => {
+          const folds = sin(t * 9 + 0.2 * v) + 0.3 * sin(t * 18);
+          return [
+            x * (1 + 0.024 * folds),
+            y + 0.007 * cos(6 * t),
+            z * (1 + 0.02 * folds),
+            a * (0.9 + 0.08 * folds),
+          ];
+        },
+        -0.46 * f + (f < 0 ? -3.4 : 0),
+        -0.46 * f + (f < 0 ? 0 : 3.4),
+      );
+    }
+    for (let i = 0; i < 2; i++)
       b.trim(
-        i === 1 ? clothAccent : hero === 5 ? 0x1a1c24 : navy,
-        -0.402 + i * 0.008,
-        0.135,
-        0.148,
-        0.004,
+        i === 0 ? clothAccent : hero === 5 ? 0x3b332b : navy,
+        -0.432 + i * 0.012,
+        0.194 * flare,
+        0.21 * flare,
+        0.0045,
         0,
         0,
-        f < 0 ? -3.54 : -0.46,
-        f < 0 ? 0.46 : 3.54,
+        -PI,
+        PI,
         0,
       );
   }
@@ -1657,9 +1770,9 @@ function limb(root, H, f, hero = H ? 0 : 1) {
   b.stud(brass, 0, 0.011, 0.123, 0.011, 0.016, 0.005);
   const shin = b.finish();
   b = new Carve(root);
-  // Sleek low-profile samurai waraji / tabi footwear
+  // Authentic Tabi (分趾足袋) + woven straw Waraji (草鞋) sandals
   b.shell(
-    ink,
+    hero === 1 ? 0xebe4d4 : ink,
     [
       [0, 0.056, 0.132, 0.056],
       [0.015, 0.058, 0.134, 0.056],
@@ -1670,10 +1783,11 @@ function limb(root, H, f, hero = H ? 0 : 1) {
     ],
     24,
   );
-  b.trim(brass, 0.016, 0.059, 0.135, 0.0035, 0.056);
+  // Woven hemp waraji sole rim & crossed straw cords
+  b.trim(H ? brass : 0x9b794a, 0.014, 0.06, 0.136, 0.005, 0.056, 0, -PI, PI, 0);
   for (let j of [-1, 1])
     b.stroke(
-      H ? red : silk,
+      H ? red : 0xa68352,
       [
         [j * 0.057, 0.026, 0.006],
         [j * 0.038, 0.068, 0.062],
@@ -1681,6 +1795,8 @@ function limb(root, H, f, hero = H ? 0 : 1) {
         [0, 0.035, 0.156],
       ],
       0.006,
+      6,
+      0,
     );
   const foot = b.finish();
   b = new Carve(root);
@@ -1706,11 +1822,12 @@ function limb(root, H, f, hero = H ? 0 : 1) {
             [0.086, 0],
           ]
         : [
-            [-0.366, 0.058, 0.064],
-            [-0.298, 0.076, 0.078],
-            [-0.142, 0.086, 0.09],
-            [-0.025, 0.082, 0.086],
-            [0.066, 0.064, 0.068],
+            // Broader draped samurai Kosode kimono sleeve cinched at the forearm kote
+            [-0.366, 0.062, 0.068],
+            [-0.295, 0.096, 0.106],
+            [-0.145, 0.104, 0.112],
+            [-0.025, 0.094, 0.098],
+            [0.066, 0.07, 0.074],
             [0.086, 0],
           ],
     36,
@@ -1721,9 +1838,9 @@ function limb(root, H, f, hero = H ? 0 : 1) {
     b.shell(
       clothAccent,
       [
-        [-0.371, 0.074, 0.082],
-        [-0.318, 0.086, 0.092],
-        [-0.221, 0.094, 0.098],
+        [-0.371, 0.076, 0.084],
+        [-0.318, 0.099, 0.108],
+        [-0.265, 0.108, 0.116],
       ],
       36,
       0,
@@ -1736,9 +1853,9 @@ function limb(root, H, f, hero = H ? 0 : 1) {
           Array.from({ length: 61 }, (_, j) => {
             let t = (j * PI) / 30;
             return [
-              0.096 * sin(t),
-              -0.25 - 0.014 * i + 0.01 * cos(t * 9),
-              0.101 * cos(t),
+              0.109 * sin(t),
+              -0.275 - 0.012 * i + 0.008 * cos(t * 9),
+              0.117 * cos(t),
             ];
           }),
           0.0025,
@@ -1756,7 +1873,7 @@ function limb(root, H, f, hero = H ? 0 : 1) {
     0,
     20,
   );
-  if (!H) {
+  if (hero === 2) {
     b.shell(
       clothAccent,
       [

@@ -6,6 +6,7 @@ export const modes = [
   "劇情對決",
   "生存模式",
   "本地雙人",
+  "真劍勝負",
 ];
 export const trials = [
   ["一刀決勝", "雙方只剩 1 點體力，先命中者勝。", 5, 3],
@@ -19,6 +20,7 @@ export const defaults = {
   flash: true,
   haptics: true,
   cinema: true,
+  kurosawa: false,
   side: false,
   large: false,
   music: 70,
@@ -62,6 +64,8 @@ export function plan(hero, wave = 0) {
     hint = "每勝回復 20 點體力，直至落敗。";
   }
   if (m === 5) hint = "二人共用鍵盤 · 方向鍵移動，1 斬、2 閃、3 擋";
+  if (m === 6)
+    hint = "真劍致命對決 · 兩刀定生死，要害／破綻／居合一閃一擊必殺！";
 
   return {
     rival,

@@ -511,6 +511,69 @@ export function createAudio() {
   }
   function playCombat(kind, f, b, pan = 0) {
     const heavy = !f.id;
+    if (kind === "tsuba") {
+      // Grinding steel-on-steel scrape during Tsubazeriai blade lock
+      noiseBurst({
+        freqStart: 4200,
+        freqEnd: 2600,
+        duration: 0.12,
+        volume: 0.22,
+        q: 5.5,
+        pan,
+        wet: 0.4,
+        useWhite: true,
+      });
+      steelClang({
+        base: 1480,
+        duration: 0.18,
+        volume: 0.24,
+        bright: 1.4,
+        pan,
+        wet: 0.35,
+        heavy: false,
+      });
+      return;
+    }
+    if (kind === "tsubaWin") {
+      steelClang({
+        base: 1020,
+        duration: 0.75,
+        volume: 0.58,
+        bright: 1.32,
+        pan,
+        wet: 0.55,
+        heavy: true,
+      });
+      taiko(76, 0.36, pan);
+      return;
+    }
+    if (kind === "chiburi") {
+      // Crisp whistling whip-flick of the blade shaking blood off the steel
+      noiseBurst({
+        freqStart: 2800,
+        freqEnd: 680,
+        duration: 0.18,
+        volume: 0.3,
+        q: 2.2,
+        pan,
+        wet: 0.45,
+        useWhite: true,
+      });
+      return;
+    }
+    if (kind === "koiguchi") {
+      // Crisp thumb-click cracking the katana tsuba seal (鯉口を切る)
+      steelClang({
+        base: 2350,
+        duration: 0.14,
+        volume: 0.34,
+        bright: 1.55,
+        pan,
+        wet: 0.35,
+        heavy: false,
+      });
+      return;
+    }
     if (kind === "feint") {
       // Crisp blade-check cloth & iron halt
       noiseBurst({
