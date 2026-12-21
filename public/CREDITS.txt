@@ -1,0 +1,6 @@
+3D Asset & Animation Credits (刃影 KAGE)
+========================================
+- Sculpted Samurai 3D Character Model & Weapons: dark_igorek (Sketchfab), integrated via achrefelouafi/SamuraiThirdPersonTemplateThreeJS (MIT License)
+- Human Motion-Capture Skeletal Animations: Mixamo (Adobe)
+- Environment Lighting HDRI (spruit_sunrise): Poly Haven (CC0)
+- Draco Geometry Compression Decoder: Google Draco / Three.js (Apache-2.0 / MIT)

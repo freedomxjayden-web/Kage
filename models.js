@@ -2765,7 +2765,7 @@ export function warrior(
         .multiply(rig.chest.quaternion)
         .slerp(upper.quaternion, 0.44 + 0.19 * open);
     }
-    if (actorRef.glbSkin) actorRef.glbSkin.sync();
+    if (actorRef.glbSkin) actorRef.glbSkin.sync(s, dt, t, menu);
   }
   const actorRef = {
     root,

@@ -57,6 +57,23 @@ light(3.4, 2.8, -4.6, 0xff823a, 2.55);
 light(5.2, 1.2, 1.4, 0x8ea8e6, 0.44);
 const rim = light(-2.8, 3.2, -4.5, 0xc7e8ff, 1.35);
 const cast = roster.map((r) => warrior(scene, !r.frame, false, r.hero));
+const HERO_GLBS = { 0: { file: "samurai_oni", height: 1.88, label: "赤鬼・精雕武士" } };
+function equipBuiltinHeroGLB(actor, heroIdx) {
+  const cfg = HERO_GLBS[heroIdx];
+  if (!cfg) return;
+  loadBuiltinGLB(cfg.file)
+    .then((asset) => {
+      if (!actor.glbSkin || actor.glbSkin.builtin) {
+        attachGLBSkin(actor, asset, {
+          height: cfg.height,
+          builtin: true,
+          label: cfg.label,
+        });
+      }
+    })
+    .catch((err) => console.warn("Hero GLB load fallback:", err));
+}
+equipBuiltinHeroGLB(cast[0], 0);
 const syncMenu = menuControls(() => pick(selected));
 const names = {
   cut: "斬擊",
@@ -190,9 +207,9 @@ function pick(i) {
   );
   const ig = $("importGlb");
   if (ig) {
-    const hasSkin = !!cast[i]?.glbSkin;
-    ig.classList.toggle("loaded", hasSkin);
-    ig.textContent = hasSkin ? "還原模型" : "匯入GLB";
+    const hasCustom = !!(cast[i]?.glbSkin && !cast[i].glbSkin.builtin);
+    ig.classList.toggle("loaded", hasCustom);
+    ig.textContent = hasCustom ? "還原模型" : "匯入GLB";
   }
 }
 
@@ -250,8 +267,9 @@ const glbFileInput = $("glbFile");
 const importGlbBtn = $("importGlb");
 if (importGlbBtn && glbFileInput) {
   importGlbBtn.onclick = () => {
-    if (cast[selected].glbSkin) {
+    if (cast[selected].glbSkin && !cast[selected].glbSkin.builtin) {
       detachGLBSkin(cast[selected]);
+      equipBuiltinHeroGLB(cast[selected], selected);
       importGlbBtn.classList.remove("loaded");
       importGlbBtn.textContent = "匯入GLB";
       $("trait").textContent = roster[selected].tip;
@@ -451,6 +469,7 @@ function mirrorActor(hero) {
     cast.push(a);
     trails.push(makeTrail(a));
     fx.register(a);
+    equipBuiltinHeroGLB(a, hero);
   }
   return mirrors.get(hero);
 }

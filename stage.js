@@ -484,8 +484,12 @@ export function trail(scene, actor) {
       tips[i].copy(tips[i - 1]);
       bases[i].copy(bases[i - 1]);
     }
-    actor.base.getWorldPosition(bases[0]);
-    actor.tip.getWorldPosition(tips[0]);
+    if (actor.glbSkin?.getBladePoints) {
+      actor.glbSkin.getBladePoints(bases[0], tips[0]);
+    } else {
+      actor.base.getWorldPosition(bases[0]);
+      actor.tip.getWorldPosition(tips[0]);
+    }
     if (!mesh.visible) {
       for (let i = 1; i < N; i++) {
         bases[i].copy(bases[0]);

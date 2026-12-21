@@ -20,9 +20,13 @@ const modelsDir = "public/models";
 if (fs.existsSync(modelsDir)) {
   for (const file of fs.readdirSync(modelsDir)) {
     if (file.endsWith(".glb")) {
-      glbMap[file.replace(/\.glb$/, "")] = fs
-        .readFileSync(modelsDir + "/" + file)
-        .toString("base64");
+      const fullPath = modelsDir + "/" + file;
+      // Keep single-file offline HTML nimble; large Draco-compressed 3D assets load from ./models/
+      if (fs.statSync(fullPath).size <= 1024 * 1024) {
+        glbMap[file.replace(/\.glb$/, "")] = fs
+          .readFileSync(fullPath)
+          .toString("base64");
+      }
     }
   }
 }

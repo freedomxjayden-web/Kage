@@ -4,6 +4,7 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 const { PI, sin, cos } = Math,
   V = (...p) => new T.Vector3(...p);
 const sunDir = V(0.392, 0.059, -0.918).normalize();
@@ -83,7 +84,26 @@ export function pipeline(renderer, scene, camera) {
   }
   const env = reflect(0);
   scene.environment = env.texture;
-  scene.environmentIntensity = 0.47;
+  scene.environmentIntensity = 0.65;
+
+  // Load real Poly Haven HDRI asynchronously for true AAA metallic/lacquer PBR specular reflections!
+  let hdriEnv = null;
+  try {
+    if (typeof location === "undefined" || location.protocol !== "file:") {
+      new RGBELoader().load(
+        "./hdri/samurai_env.hdr",
+        (tex) => {
+          tex.mapping = T.EquirectangularReflectionMapping;
+          hdriEnv = pmrem.fromEquirectangular(tex).texture;
+          tex.dispose();
+          scene.environment = hdriEnv;
+          scene.environmentIntensity = 0.88;
+        },
+        undefined,
+        () => {},
+      );
+    }
+  } catch {}
 
   const back = new T.DirectionalLight(0xffca96, 2.75);
   back.position.set(6, 8, -8);
@@ -190,7 +210,10 @@ export function pipeline(renderer, scene, camera) {
     },
     season(id) {
       activeSeason = id;
-      scene.environment = reflect(id).texture;
+      scene.environment = hdriEnv || reflect(id).texture;
+      scene.environmentIntensity = hdriEnv
+        ? [0.52, 0.48, 0.5, 0.5, 0.52, 0.54][id] ?? 0.52
+        : 0.5;
       dome.material.uniforms.hour.value = id;
       back.color.setHex(
         [0xffca96, 0x84bddd, 0xc5daff, 0x839dff, 0xffdc97, 0xff8334][id],
@@ -226,6 +249,7 @@ export function pipeline(renderer, scene, camera) {
       dome.material.uniforms.dim.value = dim;
       dome.position.copy(camera.position);
       if (menu) {
+        if (hdriEnv) scene.environmentIntensity = 0.88;
         envLight.intensity = 0;
       } else if (activeSeason === 5) {
         const flick =
