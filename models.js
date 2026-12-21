@@ -2196,28 +2196,34 @@ function sockets(sword, hero) {
   );
   return { sword, tip, base, grips };
 }
-const down = V(0, -1, 0);
+const down = V(0, -1, 0),
+  _ikDiff = new T.Vector3(),
+  _ikAxis = new T.Vector3(),
+  _ikPole = new T.Vector3(),
+  _ikJoint = new T.Vector3(),
+  _ikDir = new T.Vector3();
 function bend(a, b, p, end, pole, l, r) {
-  const diff = end.clone().sub(p),
-    d = Math.max(0.0001, diff.length()),
-    axis = diff.normalize();
-  let along = (d * d + l * l - r * r) / (2 * d),
+  _ikDiff.copy(end).sub(p);
+  const d = Math.max(0.0001, _ikDiff.length());
+  _ikAxis.copy(_ikDiff).divideScalar(d);
+  const along = (d * d + l * l - r * r) / (2 * d),
     h = sqrt(Math.max(0, l * l - along * along));
-  const joint = p
-    .clone()
-    .addScaledVector(axis, along)
-    .addScaledVector(
-      pole.addScaledVector(axis, -pole.dot(axis)).normalize(),
-      h,
-    );
-  function aim(bone, from, to, len) {
-    const dir = to.clone().sub(from);
-    bone.position.copy(from);
-    bone.scale.y = dir.length() / len;
-    bone.quaternion.setFromUnitVectors(down, dir.normalize());
-  }
-  aim(a, p, joint, l);
-  aim(b, joint, end, r);
+  _ikPole
+    .copy(pole)
+    .addScaledVector(_ikAxis, -pole.dot(_ikAxis))
+    .normalize();
+  _ikJoint
+    .copy(p)
+    .addScaledVector(_ikAxis, along)
+    .addScaledVector(_ikPole, h);
+  _ikDir.copy(_ikJoint).sub(p);
+  a.position.copy(p);
+  a.scale.y = _ikDir.length() / l;
+  a.quaternion.setFromUnitVectors(down, _ikDir.normalize());
+  _ikDir.copy(end).sub(_ikJoint);
+  b.position.copy(_ikJoint);
+  b.scale.y = _ikDir.length() / r;
+  b.quaternion.setFromUnitVectors(down, _ikDir.normalize());
 }
 // Physics samples the same pose solver without constructing render meshes.
 export function warrior(
@@ -2290,6 +2296,28 @@ export function warrior(
       : null;
   const eyeRig = head.getObjectByName("Eyes");
   const bladeMesh = sword.getObjectByName("BladeMesh");
+  const bladeMats = [];
+  if (bladeMesh) {
+    bladeMesh.traverse((o) => {
+      if (o.isMesh && o.material) {
+        o.material = o.material.clone();
+        bladeMats.push(o.material);
+      }
+    });
+  }
+  const secondBladeMats = [];
+  if (second) {
+    const sb = second.sword.getObjectByName("BladeMesh");
+    if (sb)
+      sb.traverse((o) => {
+        if (o.isMesh && o.material) {
+          o.material = o.material.clone();
+          secondBladeMats.push(o.material);
+        }
+      });
+  }
+  let lastBlood = -1,
+    clothFrame = 0;
   let stride = 0;
   function pose(t, s = {}, menu = false, dt = 0) {
     const speed = s.speed || 0;
@@ -2321,6 +2349,16 @@ export function warrior(
         s.action !== "tsuba" &&
         (!s.victory || s.victory > 0.72);
       bladeMesh.visible = !stowed;
+    }
+    // Real-time Blood-Stained Blade (血染刀身): deepens on flesh cuts, wipes pure cold-steel clean on Chiburi!
+    const blood = Math.max(0, Math.min(1, s.blood || 0));
+    if (Math.abs(blood - lastBlood) > 0.01) {
+      lastBlood = blood;
+      for (const bm of [...bladeMats, ...secondBladeMats]) {
+        bm.color.setRGB(1, 1 - blood * 0.62, 1 - blood * 0.68);
+        if (bm.emissive)
+          bm.emissive.setRGB(blood * 0.24, blood * 0.01, blood * 0.015);
+      }
     }
     // Heroic 8-head cinema proportions (smaller sleek head, broader shoulders, calibrated leg reach)
     const heroScale = [
@@ -2386,17 +2424,25 @@ export function warrior(
     const localFwd = (s.vx || 0) * sy + (s.vz || 0) * cy;
     const localSide = (s.vx || 0) * cy - (s.vz || 0) * sy;
     const whip =
-      Math.max(-1.6, Math.min(1.6, -localSide * 0.34)) +
-      (drive - pull) * 0.56 +
+      Math.max(-1.6, Math.min(1.6, -localSide * 0.36)) +
+      (drive - pull) * 0.72 +
       (spin ? Math.sin(spin) * 0.75 + 0.45 : 0) +
-      dodge * 0.46;
+      dodge * 0.56;
     const drag = Math.max(
       -0.38,
-      Math.min(0.75, localFwd * 0.16 + dodge * 0.45 + lift * 0.9),
+      Math.min(
+        0.85,
+        localFwd * 0.18 +
+          dodge * 0.52 +
+          lift * 0.9 +
+          (s.stopPlant > 0 ? 0.28 : 0),
+      ),
     );
+    clothFrame++;
+    const recomputeNormals = (clothFrame & 1) === 0 || menu;
     tails.forEach(({ obj, geo, cloak }) => {
       obj.rotation.y =
-        (menu ? (cloak ? -0.35 : -0.78) : -0.08) + up * 0.38 + whip * 0.34;
+        (menu ? (cloak ? -0.35 : -0.78) : -0.08) + up * 0.42 + whip * 0.36;
       let pos = geo.attributes.position;
       for (let j = 0; j <= 26; j++) {
         let v = j / 26,
@@ -2433,7 +2479,7 @@ export function warrior(
         }
       }
       pos.needsUpdate = true;
-      geo.computeVertexNormals();
+      if (recomputeNormals) geo.computeVertexNormals();
     });
     grip.y += rise + lift;
     if (second) {

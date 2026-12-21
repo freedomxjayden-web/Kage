@@ -415,7 +415,26 @@ aside:after {
 .bar:last-child > div {
   transform: skew(24deg);
 }
+.bar .health {
+  position: relative;
+  overflow: hidden;
+}
+.bar .health b {
+  position: absolute;
+  inset: 2px;
+  width: 100%;
+  background: linear-gradient(90deg, #ffe7a8, #ff5630);
+  opacity: 0.72;
+  transition: width 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0.14s;
+}
+.bar:last-child .health b {
+  right: 2px;
+  left: auto;
+  background: linear-gradient(90deg, #ff7048, #fff0c2);
+}
 .bar .health i {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   height: 100%;
@@ -439,7 +458,113 @@ aside:after {
 }
 .bar > div.poise.danger {
   border-color: #ff6e40;
-  box-shadow: 0 0 10px #ff4518aa;
+  box-shadow: 0 0 12px #ff4518cc;
+  animation: poisePulse 0.45s ease-in-out infinite alternate;
+}
+@keyframes poisePulse {
+  from {
+    filter: brightness(1);
+  }
+  to {
+    filter: brightness(1.38);
+  }
+}
+.kiSeal {
+  display: inline-grid;
+  place-items: center;
+  width: 1.55em;
+  height: 1.55em;
+  margin-left: 8px;
+  font: bold clamp(12px, 2vh, 17px) brush;
+  font-style: normal;
+  color: #fff2c4;
+  background: radial-gradient(circle, #c82218, #6b0d0b);
+  border: 1.5px solid #ffd57a;
+  box-shadow: 0 0 12px #ff5624cc;
+  vertical-align: middle;
+  animation: sealGlow 0.65s ease-in-out infinite alternate;
+}
+.bar:last-child .kiSeal {
+  margin-left: 0;
+  margin-right: 8px;
+}
+@keyframes sealGlow {
+  from {
+    transform: scale(0.96);
+    box-shadow: 0 0 8px #ff562488;
+  }
+  to {
+    transform: scale(1.08);
+    box-shadow: 0 0 18px #ffd068ee;
+  }
+}
+.menuActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.menuActions #fight {
+  flex: 1;
+}
+#previewStrike {
+  padding: 0 16px;
+  height: 44px;
+  border: 1px solid #ecc18499;
+  background: #1a1016cc;
+  color: #ffe8b5;
+  font: bold 15px var(--serif);
+  letter-spacing: 0.22em;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+#previewStrike:hover {
+  background: #3d181acc;
+  border-color: #ffd88a;
+}
+#fpsMeter {
+  position: fixed;
+  top: 10px;
+  left: 56px;
+  z-index: 6;
+  padding: 3px 8px;
+  font: 600 11px monospace;
+  letter-spacing: 0.08em;
+  color: #ffe2a4;
+  background: #120b10aa;
+  border: 1px solid #ecc18455;
+  border-radius: 3px;
+  pointer-events: none;
+}
+.rankBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 10px;
+  padding: 6px 14px;
+  border: 1.5px solid #e6a856;
+  background: linear-gradient(135deg, #4b0e12ee, #1d090dee);
+  color: #ffe7b2;
+  font: bold 18px var(--serif);
+  letter-spacing: 0.18em;
+  box-shadow: 0 0 16px #9e1b1466;
+}
+.rankBadge strong {
+  font: normal 28px brush;
+  color: #ffd066;
+  text-shadow: 0 0 10px #ff5c24aa;
+}
+#feedback.pop {
+  animation: calloutPop 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes calloutPop {
+  0% {
+    transform: translate(-50%, -50%) scale(1.38);
+    opacity: 0.25;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
 }
 .bar > div.poise.danger i {
   background: linear-gradient(90deg, #e02a18, #ffaa44);

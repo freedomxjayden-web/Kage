@@ -700,6 +700,36 @@ export function createAudio() {
       });
       return;
     }
+    if (kind === "koFall") {
+      // Heavy dramatic defeated-warrior body/armor slam onto the arena floor
+      taiko(heavy ? 46 : 58, heavy ? 0.44 : 0.3, pan);
+      noiseBurst({
+        freqStart: 420,
+        freqEnd: 95,
+        duration: 0.24,
+        volume: heavy ? 0.32 : 0.22,
+        q: 1.1,
+        pan,
+        wet: 0.38,
+        attack: 0.005,
+      });
+      if (heavy) armorRattle(pan, 0.28);
+      return;
+    }
+    if (kind === "meikyo") {
+      // Ethereal crystalline ice-steel ring for 無心's 1.15s "極・明鏡止水" unblockable draw!
+      duckAmbience(0.32);
+      steelClang({
+        base: 2640,
+        duration: 0.72,
+        volume: 0.38,
+        bright: 1.65,
+        pan,
+        wet: 0.65,
+        heavy: false,
+      });
+      return;
+    }
     if (kind === "koiguchi") {
       // Crisp thumb-click cracking the katana tsuba seal (鯉口を切る)
       steelClang({
@@ -1068,15 +1098,35 @@ export function createAudio() {
     windL.gain.setTargetAtTime(target, ac.currentTime, 0.22);
     windR.gain.setTargetAtTime(target * 0.88, ac.currentTime, 0.24);
     windFilterL.frequency.setTargetAtTime(
-      inDuel ? 250 + Math.sin(time * 0.37) * 95 : 210,
+      inDuel
+        ? (place === 1 ? 680 : place === 2 ? 420 : place === 5 ? 320 : 250) +
+            Math.sin(time * 0.37) * 95
+        : 210,
       ac.currentTime,
       0.3,
     );
     windFilterR.frequency.setTargetAtTime(
-      inDuel ? 380 + Math.cos(time * 0.29) * 120 : 300,
+      inDuel
+        ? (place === 1 ? 1450 : place === 2 ? 620 : place === 5 ? 540 : 380) +
+            Math.cos(time * 0.29) * 120
+        : 300,
       ac.currentTime,
       0.3,
     );
+    // Subtle stage fire crackle in Burning Castle (Stage 5)
+    if (inDuel && !paused && place === 5 && slow <= 0 && Math.random() < dt * 4.5) {
+      noiseBurst({
+        freqStart: 2800 + Math.random() * 2600,
+        freqEnd: 900,
+        duration: 0.032,
+        volume: 0.055,
+        q: 3.4,
+        pan: (Math.random() - 0.5) * 1.4,
+        wet: 0.22,
+        attack: 0.002,
+        useWhite: true,
+      });
+    }
 
     if (inDuel && !paused && players) {
       for (const f of players) {
@@ -1143,11 +1193,29 @@ export function createAudio() {
     return enabled;
   }
 
+  function thunder() {
+    if (!enabled || !ac) return;
+    // Rolling distant storm thunderclap (paired with Stage 1 lightning flash!)
+    noiseBurst({
+      freqStart: 210,
+      freqEnd: 46,
+      duration: 1.65,
+      volume: 0.28,
+      q: 0.85,
+      pan: (Math.random() - 0.5) * 0.8,
+      wet: 0.72,
+      delay: 0.42,
+      attack: 0.14,
+    });
+    taiko(42, 0.24, 0, 0.48);
+  }
+
   return {
     unlock,
     toggle,
     tone,
     gong,
+    thunder,
     combat,
     updateAmbient,
     resetSteps,

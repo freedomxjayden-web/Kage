@@ -20,6 +20,8 @@ export const defaults = {
   flash: true,
   haptics: true,
   cinema: true,
+  film: true,
+  fps: false,
   kurosawa: false,
   side: false,
   large: false,
@@ -162,6 +164,7 @@ export function menuControls(refresh) {
       "開卷",
       "開始連戰",
       "雙人決鬥",
+      "真劍決鬥",
     ][m];
   };
 }

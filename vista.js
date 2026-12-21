@@ -2,6 +2,7 @@ import * as T from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 const { PI, sin, cos } = Math,
   V = (...p) => new T.Vector3(...p);
@@ -95,8 +96,56 @@ export function pipeline(renderer, scene, camera) {
   back.shadow.radius = 2;
   scene.add(back);
   const fog = new T.FogExp2(0xc36453, 0.023);
+  // Dynamic environmental accent light (fire flicker / lightning flash / lantern breath)
+  const envLight = new T.PointLight(0xff7426, 0, 26, 1.3);
+  envLight.position.set(0, 2.2, -5.5);
+  scene.add(envLight);
+  let activeSeason = 0,
+    envClock = 0,
+    lightningTimer = 4.5,
+    lightningFlash = 0;
+
+  const cinemaShader = {
+    uniforms: {
+      tDiffuse: { value: null },
+      uTime: { value: 0 },
+      uChroma: { value: 0 },
+      uKill: { value: 0 },
+      uGrain: { value: 0.022 },
+      uEnabled: { value: 1 },
+    },
+    vertexShader:
+      "varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+    fragmentShader: `uniform sampler2D tDiffuse;
+      uniform float uTime, uChroma, uKill, uGrain, uEnabled;
+      varying vec2 vUv;
+      float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+      void main(){
+        vec2 c = vUv - 0.5;
+        float dist = length(c);
+        vec2 off = c * uChroma * (0.6 + dist * 1.4) * uEnabled;
+        vec3 col = vec3(
+          texture2D(tDiffuse, vUv + off).r,
+          texture2D(tDiffuse, vUv).g,
+          texture2D(tDiffuse, vUv - off).b
+        );
+        if(uEnabled > 0.5){
+          float luma = dot(col, vec3(0.299, 0.587, 0.114));
+          vec3 graded = mix(col * vec3(0.95, 0.97, 1.05), col * vec3(1.04, 1.01, 0.96), smoothstep(0.15, 0.82, luma));
+          col = mix(col, graded * (0.94 + 0.14 * smoothstep(0.08, 0.92, luma)), 0.58);
+          float g = (hash(vUv * 540.0 + fract(uTime * 17.3)) - 0.5) * uGrain;
+          col += g;
+          if(uKill > 0.01){
+            float bw = smoothstep(0.16, 0.78, dot(col, vec3(0.3, 0.59, 0.11)));
+            col = mix(col, vec3(bw * 1.25), uKill);
+          }
+        }
+        gl_FragColor = vec4(max(col, 0.0), 1.0);
+      }`,
+  };
+
   const hdr = renderer.extensions.has("EXT_color_buffer_float");
-  let composer;
+  let composer, cinemaPass;
   if (hdr) {
     const target = new T.WebGLRenderTarget(1, 1, {
       type: T.HalfFloatType,
@@ -104,14 +153,27 @@ export function pipeline(renderer, scene, camera) {
     });
     composer = new EffectComposer(renderer, target);
     composer.addPass(new RenderPass(scene, camera));
-    composer.addPass(new UnrealBloomPass(new T.Vector2(1, 1), 0.2, 0.38, 1.2));
+    composer.addPass(new UnrealBloomPass(new T.Vector2(1, 1), 0.22, 0.4, 1.18));
+    cinemaPass = new ShaderPass(cinemaShader);
+    composer.addPass(cinemaPass);
     composer.addPass(new OutputPass());
   }
+  let chromaPulse = 0,
+    killPulse = 0,
+    onThunder = null;
   return {
     dome,
     back,
     composer,
+    setThunder(fn) {
+      onThunder = fn;
+    },
+    pulse(chroma = 0, kill = 0) {
+      chromaPulse = Math.max(chromaPulse, chroma);
+      killPulse = Math.max(killPulse, kill);
+    },
     season(id) {
+      activeSeason = id;
       scene.environment = reflect(id).texture;
       dome.material.uniforms.hour.value = id;
       back.color.setHex(
@@ -121,6 +183,8 @@ export function pipeline(renderer, scene, camera) {
         [0xc36453, 0x244451, 0xbfcee4, 0x36345a, 0xd5a276, 0x762920][id],
       );
       fog.density = [0.023, 0.051, 0.041, 0.026, 0.035, 0.045][id];
+      lightningTimer = 3.5 + Math.random() * 5;
+      lightningFlash = 0;
     },
     resize() {
       if (composer) {
@@ -130,12 +194,65 @@ export function pipeline(renderer, scene, camera) {
         composer.setSize(innerWidth, innerHeight);
       }
     },
-    draw(menu, dt, dim, low = false) {
+    draw(menu, dt, dim, low = false, filmOn = true, kurosawa = false) {
+      envClock += dt;
       if (!menu) dome.material.uniforms.clock.value += dt;
       back.visible = !menu;
       scene.fog = menu ? null : fog;
       dome.material.uniforms.dim.value = dim;
       dome.position.copy(camera.position);
+      if (menu) {
+        envLight.intensity = 0;
+      } else if (activeSeason === 5) {
+        const flick =
+          0.72 +
+          0.28 * sin(envClock * 11.4) * cos(envClock * 6.7) +
+          0.14 * sin(envClock * 23.1);
+        envLight.color.setHex(0xff5e18);
+        envLight.position.set(sin(envClock * 1.9) * 2.5, 1.4, -4.8);
+        envLight.intensity = 6.2 * flick;
+      } else if (activeSeason === 1) {
+        lightningTimer -= dt;
+        if (lightningTimer <= 0) {
+          lightningTimer = 7.5 + Math.random() * 8.5;
+          lightningFlash = 1;
+          onThunder?.();
+        }
+        if (lightningFlash > 0) {
+          lightningFlash = Math.max(0, lightningFlash - dt * 4.2);
+          const bolt =
+            lightningFlash > 0.65 ||
+            (lightningFlash > 0.25 && lightningFlash < 0.42)
+              ? 1
+              : 0.2;
+          envLight.color.setHex(0xd4ecff);
+          envLight.position.set(-4, 9, -8);
+          envLight.intensity = 22 * lightningFlash * bolt;
+        } else {
+          envLight.intensity = 0;
+        }
+      } else if (activeSeason === 3) {
+        envLight.color.setHex(0xff9a44);
+        envLight.position.set(0, 1.8, -5.2);
+        envLight.intensity = 2.6 + 0.65 * sin(envClock * 8.3);
+      } else if (activeSeason === 0 || activeSeason === 4) {
+        envLight.color.setHex(0xffa64d);
+        envLight.position.set(0, 1.6, -5.0);
+        envLight.intensity = 1.65 + 0.35 * sin(envClock * 3.8);
+      } else {
+        envLight.color.setHex(0xa8d4ff);
+        envLight.position.set(0, 1.2, 4.5);
+        envLight.intensity = 1.45;
+      }
+      chromaPulse = Math.max(0, chromaPulse - dt * 5.8);
+      killPulse = Math.max(0, killPulse - dt * 9.5);
+      if (cinemaPass) {
+        cinemaPass.uniforms.uTime.value = envClock;
+        cinemaPass.uniforms.uChroma.value = chromaPulse * 0.0088;
+        cinemaPass.uniforms.uKill.value = killPulse;
+        cinemaPass.uniforms.uGrain.value = kurosawa ? 0.058 : 0.022;
+        cinemaPass.uniforms.uEnabled.value = filmOn ? 1 : 0;
+      }
       if (menu || !composer || low) renderer.render(scene, camera);
       else composer.render(dt);
     },
@@ -149,10 +266,58 @@ export function vista(parent, season = 0) {
   const batches = new Map();
   const cube = new T.BoxGeometry(),
     trunk = new T.CylinderGeometry(0.65, 1, 1, 7),
-    flame = season === 5 ? new T.ConeGeometry(1, 2.2, 12, 8) : null,
-    bambooLeaf = season === 1 ? new T.SphereGeometry(1, 6, 4) : null,
+    // Razor-thin lanceolate bamboo leaf cluster geometry (replaces goofy rugby-ball spheres!)
+    bambooLeaf = (() => {
+      if (season !== 1) return null;
+      const g = new T.BufferGeometry();
+      const verts = [];
+      for (let b = 0; b < 3; b++) {
+        const ang = (b - 1) * 0.42,
+          ca = cos(ang),
+          sa = sin(ang),
+          len = b === 1 ? 1.0 : 0.78;
+        const pts = [
+          [0, 0, 0],
+          [-0.09, 0.015, 0.34 * len],
+          [0.09, 0.015, 0.34 * len],
+          [0, -0.04, 1.0 * len],
+        ].map(([x, y, z]) => [x * ca - z * sa, y, x * sa + z * ca]);
+        verts.push(
+          ...pts[0],
+          ...pts[1],
+          ...pts[2],
+          ...pts[1],
+          ...pts[3],
+          ...pts[2],
+        );
+      }
+      g.setAttribute("position", new T.Float32BufferAttribute(verts, 3));
+      g.computeVertexNormals();
+      return g;
+    })(),
     tuft = new T.IcosahedronGeometry(1, 0),
-    blossom = new T.SphereGeometry(1, 7, 5);
+    // Layered star-fan foliage cluster (replaces balloon spheres on autumn maple & sakura trees!)
+    blossom = (() => {
+      const g = new T.CircleGeometry(1, 7);
+      g.rotateX(-PI / 2);
+      const pos = g.attributes.position;
+      for (let i = 1; i < pos.count; i++) {
+        const x = pos.getX(i),
+          z = pos.getZ(i),
+          k = i % 2 ? 1.08 : 0.68;
+        pos.setXYZ(
+          i,
+          x * k,
+          (i % 2 ? 0.14 : -0.1) + 0.08 * sin(i * 2.1),
+          z * k,
+        );
+      }
+      g.computeVertexNormals();
+      return g;
+    })(),
+    bannerGeo = [0, 2, 5].includes(season)
+      ? new T.PlaneGeometry(0.62, 2.35, 2, 12)
+      : null;
   const tmp = new T.Object3D();
   function add(geo, color, x, y, z, w, h, d, rot = 0) {
     tmp.position.set(x, y, z);
@@ -425,20 +590,20 @@ export function vista(parent, season = 0) {
         );
         add(trunk, 0x769975, xx, y, 0.0 + z, 0.099, 0.048, 0.099);
         if (j > 3)
-          for (let l = 0; l < 4; l++) {
-            const ang = a + l * 1.55 + rand() * 0.5;
+          for (let l = 0; l < 5; l++) {
+            const ang = a + l * 1.26 + rand() * 0.45;
             const q = new T.Quaternion().setFromEuler(
-              new T.Euler(0.32 + rand() * 0.28, ang, (rand() - 0.5) * 0.35),
+              new T.Euler(0.24 + rand() * 0.34, ang, (rand() - 0.5) * 0.42),
             );
             add(
               bambooLeaf,
-              [0x24523a, 0x316b4a, 0x1d4230, 0x3c7d56][l % 4],
-              xx + Math.cos(ang) * 0.26,
-              y + 0.08 - rand() * 0.06,
-              z + Math.sin(ang) * 0.26,
-              0.52 + rand() * 0.22,
-              0.085 + rand() * 0.05,
-              0.18 + rand() * 0.08,
+              [0x1d4731, 0x2b6343, 0x163826, 0x397a53][l % 4],
+              xx + Math.cos(ang) * 0.12,
+              y + 0.06,
+              z + Math.sin(ang) * 0.12,
+              0.75 + rand() * 0.42,
+              0.75 + rand() * 0.35,
+              0.82 + rand() * 0.45,
               q,
             );
           }
@@ -469,21 +634,13 @@ export function vista(parent, season = 0) {
       );
       add(cube, roof, x, 2.2, z, 2.76, 0.25, 1.55, a);
       if (i % 8 === 2) pagoda(x, z, 1.08);
-      if (season === 5)
-        for (let j = 0; j < 9; j++) {
-          const inner = j % 3 === 0;
-          add(
-            flame,
-            inner ? 0xffd268 : j % 2 ? 0xff4511 : 0xff8d24,
-            x + (j - 4) * 0.28 * cos(a) + (inner ? 0.06 : 0.18) * sin(a),
-            inner ? 2.85 : 3.22,
-            z - (j - 4) * 0.28 * sin(a) + (inner ? 0.06 : 0.18) * cos(a),
-            inner ? 0.26 : 0.44 + rand() * 0.18,
-            inner ? 0.72 + rand() * 0.45 : 1.05 + rand() * 0.85,
-            inner ? 0.26 : 0.44 + rand() * 0.18,
-            a + rand() * 1.4,
-          );
-        }
+      if (season === 3 && i % 4 === 0) {
+        // Moonlit castle battlements + iron fire braziers
+        const bx = (r - 2.6) * sin(a),
+          bz = (r - 2.6) * cos(a);
+        add(cube, 0x1e1b26, bx, 0.3, bz, 0.48, 1.1, 0.48, a);
+        add(cube, 0xff9a38, bx, 1.02, bz, 0.36, 0.28, 0.36, a);
+      }
       for (let j = -1; j <= 1; j++)
         add(
           cube,
@@ -512,16 +669,40 @@ export function vista(parent, season = 0) {
       add(cube, 0x564e52, lx, 1.24, lz, 0.88, 0.2, 0.88, a);
     }
   }
+  // Fluttering Shrine Nobori / Snow Prayer Banners / Torn War Flags flanking the arena (keep center sun/torii sightline clear!)
+  if (bannerGeo) {
+    const bCol = season === 0 ? 0x9c2019 : season === 2 ? 0xc8d8ea : 0x3b1210;
+    for (let i = 0; i < 8; i++) {
+      const a = (i * PI) / 4 + 0.18,
+        r = 8.4,
+        bx = sin(a) * r,
+        bz = cos(a) * r;
+      if (Math.abs(sin(a)) < 0.42 && cos(a) < 0) continue;
+      add(trunk, 0x26181a, bx, 1.55, bz, 0.045, 3.6, 0.045, a);
+      add(
+        bannerGeo,
+        bCol,
+        bx + cos(a) * 0.34,
+        2.05,
+        bz - sin(a) * 0.34,
+        1,
+        1,
+        1,
+        a,
+      );
+    }
+  }
   if (!season) gate(2.75, 15.8);
   if (season !== 4) gate(-0.3, 13.3);
   for (const [geometry, items] of batches) {
     const isSoft =
-      geometry === blossom || geometry === bambooLeaf || geometry === flame;
+      geometry === blossom || geometry === bambooLeaf || geometry === bannerGeo;
     const mesh = new T.InstancedMesh(
       geometry,
       new T.MeshStandardMaterial({
-        roughness: isSoft ? 0.72 : 0.86,
+        roughness: isSoft ? 0.74 : 0.86,
         flatShading: !isSoft,
+        side: isSoft ? T.DoubleSide : T.FrontSide,
         clippingPlanes: [clip],
       }),
       items.length,
@@ -530,42 +711,123 @@ export function vista(parent, season = 0) {
       mesh.setMatrixAt(i, matrix);
       mesh.setColorAt(i, col);
     });
-    if (geometry === flame) {
-      const m = mesh.material,
-        pulse = (m.userData.wind = { value: 0 });
-      m.emissive.setHex(0xfe3806);
-      m.emissiveIntensity = 1.65;
-      m.onBeforeCompile = (shader) => {
-        shader.uniforms.uFire = pulse;
-        shader.vertexShader =
-          "uniform float uFire;\n" +
-          shader.vertexShader.replace(
-            "#include <begin_vertex>",
-            `#include <begin_vertex>
-         float k=(position.y+1.)*.5;
-         float phase=instanceMatrix[3].x*7.+instanceMatrix[3].z*3.+uFire*8.;
-         transformed.x+=k*(.65*sin(phase-3.*k)+.4*sin(1.6*phase-6.*k));
-         transformed.y+=k*(.36*sin(phase)+.21*cos(phase*1.7));`,
-          );
-        shader.fragmentShader = shader.fragmentShader.replace(
-          "#include <emissivemap_fragment>",
-          "#include <emissivemap_fragment>\n totalEmissiveRadiance*=vColor.rgb*vec3(1.,5.,1.);",
-        );
-      };
-    }
-    if (geometry === blossom || geometry === bambooLeaf || geometry === tuft) {
+    if (
+      geometry === blossom ||
+      geometry === bambooLeaf ||
+      geometry === tuft ||
+      geometry === bannerGeo
+    ) {
       const wind = (mesh.material.userData.wind = { value: 0 });
+      const amp =
+        geometry === bannerGeo
+          ? 0.18
+          : geometry === bambooLeaf
+            ? 0.095
+            : 0.048;
       mesh.material.onBeforeCompile = (shader) => {
         shader.uniforms.breeze = wind;
         shader.vertexShader =
           "uniform float breeze;\n" +
           shader.vertexShader.replace(
             "#include <begin_vertex>",
-            "#include <begin_vertex>\n transformed.x+=.045*sin(breeze*1.8+instanceMatrix[3].x*.73+position.y);",
+            "#include <begin_vertex>\n transformed.x+=" +
+              amp +
+              "*sin(breeze*" +
+              (geometry === bannerGeo ? "4.2" : "2.1") +
+              "+instanceMatrix[3].x*.73+position.y*1.6);",
           );
       };
     }
     parent.add(mesh);
+  }
+  // Stage 5 (燃燒城寨): Authentic Procedural GLSL FBM Rising Inferno Fire Wall (rich crimson-orange flames, zero whiteout bloom!)
+  if (season === 5) {
+    const fireMat = new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: T.NormalBlending,
+      side: T.DoubleSide,
+      clippingPlanes: [clip],
+      uniforms: { uTime: { value: 0 } },
+      vertexShader:
+        "varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+      fragmentShader: `uniform float uTime; varying vec2 vUv;
+        float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+        float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
+        float fbm(vec2 p){float v=0.,a=.52;for(int i=0;i<4;i++){v+=a*noise(p);p=p*2.05+vec2(1.7,-2.1);a*=.5;}return v;}
+        void main(){
+          vec2 uv = vec2(vUv.x * 26.0, vUv.y * 3.6 - uTime * 1.45);
+          float n = fbm(uv + vec2(0.0, fbm(uv * 1.5 - vec2(0.0, uTime * 1.0)) * 0.9));
+          float shape = smoothstep(vUv.y * 1.25 + 0.06, vUv.y * 1.25 + 0.42, n + (1.0 - vUv.y) * 0.36);
+          float baseFade = smoothstep(0.0, 0.16, vUv.y) * (1.0 - smoothstep(0.68, 1.0, vUv.y));
+          float intensity = shape * baseFade;
+          if(intensity < 0.02) discard;
+          vec3 col = mix(vec3(0.32, 0.03, 0.01), vec3(0.96, 0.24, 0.03), smoothstep(0.08, 0.56, intensity));
+          col = mix(col, vec3(1.38, 0.72, 0.14), smoothstep(0.56, 0.92, intensity));
+          gl_FragColor = vec4(col, intensity * 0.88);
+        }`,
+    });
+    fireMat.userData.wind = fireMat.uniforms.uTime;
+    const fireRing = new T.Mesh(
+      new T.CylinderGeometry(12.3, 12.6, 8.2, 84, 1, true),
+      fireMat,
+    );
+    fireRing.position.y = 4.4;
+    parent.add(fireRing);
+  }
+  // Stage 2 (雪山古寺): Rolling Ground Blizzard Mist Layer hugging the temple edge!
+  if (season === 2) {
+    const mistMat = new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: T.DoubleSide,
+      uniforms: { uTime: { value: 0 } },
+      vertexShader:
+        "varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+      fragmentShader: `uniform float uTime; varying vec2 vUv;
+        float hash(vec2 p){return fract(sin(dot(p,vec2(17.1,71.7)))*43758.5);}
+        float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
+        void main(){
+          vec2 c = vUv - 0.5;
+          float r = length(c) * 2.0;
+          float ring = smoothstep(0.28, 0.72, r) * (1.0 - smoothstep(0.78, 1.0, r));
+          float n = noise(vUv * 6.5 + vec2(uTime * 0.24, uTime * 0.08)) * 0.65 + noise(vUv * 13.0 - vec2(uTime * 0.42, 0.0)) * 0.35;
+          gl_FragColor = vec4(0.86, 0.93, 1.0, ring * n * 0.42);
+        }`,
+    });
+    mistMat.userData.wind = mistMat.uniforms.uTime;
+    const mist = new T.Mesh(new T.PlaneGeometry(24, 24), mistMat);
+    mist.rotation.x = -PI / 2;
+    mist.position.y = 0.14;
+    parent.add(mist);
+  }
+  // Stage 1 (雨夜竹林): Sparse Organic Raindrop Puddle Ripples across the wet deck!
+  if (season === 1) {
+    const ripMat = new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: { uTime: { value: 0 } },
+      vertexShader:
+        "varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+      fragmentShader: `uniform float uTime; varying vec2 vUv;
+        float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
+        void main(){
+          vec2 g = vUv * 11.0;
+          vec2 id = floor(g), f = fract(g) - 0.5;
+          float cycle = floor(uTime * 0.75 + hash(id) * 19.0);
+          if(hash(id + cycle * 3.7) < 0.72) discard;
+          float t = fract(uTime * 0.75 + hash(id) * 19.0);
+          float d = length(f - (vec2(hash(id + cycle), hash(id + cycle + 7.7)) - 0.5) * 0.44);
+          float ring = smoothstep(0.024, 0.0, abs(d - t * 0.36)) * (1.0 - t) * (1.0 - t);
+          float mask = 1.0 - smoothstep(0.4, 0.5, length(vUv - 0.5));
+          gl_FragColor = vec4(0.62, 0.84, 0.94, ring * mask * 0.22);
+        }`,
+    });
+    ripMat.userData.wind = ripMat.uniforms.uTime;
+    const rip = new T.Mesh(new T.CircleGeometry(6.4, 48), ripMat);
+    rip.rotation.x = -PI / 2;
+    rip.position.y = 0.011;
+    parent.add(rip);
   }
   const lake = new T.Mesh(
     new T.CircleGeometry(55, 96),

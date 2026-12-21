@@ -62,6 +62,9 @@ function fighter(hero, side) {
     pushZ: 0,
     hp: maxHP,
     posture: 0,
+    blood: 0,
+    mark: 0,
+    koFell: false,
     hitPart: "",
     action: "idle",
     age: 0,
@@ -277,24 +280,30 @@ function decide(f, button, x, z, emit) {
       bash: [f.id ? 0.28 : 0.32, 0.45, 1.48, 0.96, 0.28],
     }[style];
     f.draw = f.hero === 5 && style === "cut" && !fastFeint && f.still >= 0.5;
+    f.meikyo = f.draw && f.still >= 1.15;
     const feintMult = fastFeint ? 0.74 : 1;
     f.wind =
       wind * feintMult -
-      (f.draw ? 0.157 : 0) -
+      (f.meikyo ? 0.178 : f.draw ? 0.157 : 0) -
       (f.hero === 3 && style === "thrust" ? 0.09 : 0);
     f.rangeHint =
       range +
       (f.hero === 2 ? 0.37 : 0.71) +
-      (style === "thrust" || f.draw ? 0.52 : 0);
+      (style === "thrust" || f.draw ? 0.52 : 0) +
+      (f.meikyo ? 0.36 : 0);
     f.range = range;
 
     f.advance =
       advance +
       (f.hero === 2 && advance > 0 ? 0.22 : 0) +
       (fastFeint && advance > 0 ? 0.16 : 0) +
-      (f.draw ? 0.58 : 0);
+      (f.meikyo ? 0.96 : f.draw ? 0.58 : 0);
     f.damage =
-      style === "bash" ? 4 : Math.round(w.damage * mult * (f.draw ? 1.4 : 1));
+      style === "bash"
+        ? 4
+        : Math.round(
+            w.damage * mult * (f.meikyo ? 1.65 : f.draw ? 1.4 : 1),
+          );
     const keepSoft = f.softFeinted;
     f.power = f.chain = f.chainStep = 0;
     enter(f, "attack", f.wind + recovery);
@@ -550,6 +559,22 @@ export class Duel {
         this.aiWait = a.total + 0.16 + this.rng() * 0.26;
         return;
       }
+      // Anti-turtle personality AI (level >= 1): punish passive guarding with 破勢撞擊 or shadow flank!
+      if (
+        this.level >= 1 &&
+        b.action === "block" &&
+        d < 1.85 &&
+        r < (a.hero === 0 || a.hero === 4 ? 0.55 : 0.38)
+      ) {
+        if (a.hero === 2) {
+          decide(a, "dodge", 0.75, r < 0.2 ? 0.85 : -0.85, this.emit);
+        } else {
+          // Forward + Attack during guard -> bash or aggressive thrust pressure
+          decide(a, "attack", 1, 0, this.emit);
+        }
+        this.aiWait = a.total + 0.16;
+        return;
+      }
       // 5 · 無心 AI: psychological Iaido stillness standoff at mid-range, then explosive flash-draw!
       if (
         a.hero === 5 &&
@@ -626,6 +651,12 @@ export class Duel {
     f.still = f.action === "idle" && Math.hypot(x, z) < 0.1 ? prevStill + dt : 0;
     if (f.hero === 5 && prevStill < 0.5 && f.still >= 0.5)
       this.emit("koiguchi", f, b);
+    if (f.hero === 5 && prevStill < 1.15 && f.still >= 1.15)
+      this.emit("meikyo", f, b);
+    if (f.action === "dead" && !f.koFell && f.age >= 0.68) {
+      f.koFell = true;
+      this.emit("koFall", f, b);
+    }
     for (let k of ["cool", "power", "chain", "deflect", "comboTimer"])
       f[k] = Math.max(0, f[k] - dt);
     if (f.comboTimer <= 0) f.combo = 0;
@@ -827,8 +858,8 @@ export class Duel {
       if (blocking) {
         b.guardAge = 0;
         b.guardForce = 0.58;
-        b.posture = Math.max(0, b.posture - 36);
-        a.posture = Math.min(99, a.posture + 36);
+        b.posture = Math.max(0, b.posture - (b.hero === 4 ? 48 : 36));
+        a.posture = Math.min(99, a.posture + (b.hero === 4 ? 44 : 36));
       }
 
       const contact = snapshot(a);
@@ -844,7 +875,7 @@ export class Duel {
       this.emit(evading ? "perfectDodge" : "parry", b, a);
     } else if (evading) {
       this.emit("miss", b, a);
-    } else if (blocking && a.style !== "special") {
+    } else if (blocking && a.style !== "special" && !a.meikyo) {
       b.blocks++;
       const poiseDmg = Math.round(
         (a.style === "bash"
@@ -926,9 +957,30 @@ export class Duel {
       a.comboTimer = 1.65;
       a.maxCombo = Math.max(a.maxCombo, a.combo);
       b.combo = 0;
+      // 6-School signature combat depth (blood-stained blade, 影鴉破甲印, 白鶴槍尖貫穿, 赤鬼霸體反震)
+      if (!armored) {
+        a.blood = Math.min(
+          1,
+          (a.blood || 0) + (a.style === "special" || a.meikyo || !b.hp ? 0.65 : 0.36),
+        );
+      }
+      let extraPosture = 0;
+      if (a.hero === 2 && (a.combo >= 2 || rear)) {
+        b.mark = (b.mark || 0) + 1;
+        if (b.mark >= 3) {
+          b.mark = 0;
+          extraPosture += 24;
+          a.contactZone = "破甲";
+        }
+      }
+      if (lance && (tip || sweet)) {
+        extraPosture += 20;
+        a.contactZone = "貫穿";
+      }
       b.posture = Math.min(
         95,
         b.posture +
+          extraPosture +
           (a.style === "bash"
             ? 34
             : edgePressure +
@@ -940,20 +992,24 @@ export class Duel {
       );
       if (armored && b.hp > 0) {
         b.hitPart = "霸體";
+        // 赤鬼 修羅霸體反震: striking through hyper-armor shocks attacker's posture!
+        if (b.hero === 0) a.posture = Math.min(95, a.posture + 18);
         this.emit("armorHit", a, b, dmg);
       } else {
         push(
           b,
           a,
-          a.style === "special"
+          a.style === "special" || a.meikyo
             ? 8.4
-            : a.style === "finisher"
-              ? 6.4
-              : a.style === "bash"
-                ? 5.2
-                : a.id === 0
-                  ? 4.6
-                  : 3.4,
+            : lance && (tip || sweet)
+              ? 6.8
+              : a.style === "finisher"
+                ? 6.4
+                : a.style === "bash"
+                  ? 5.2
+                  : a.id === 0
+                    ? 4.6
+                    : 3.4,
           hit,
         );
         const struck = snapshot(b);

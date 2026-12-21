@@ -74,29 +74,35 @@ function arc(a, b, c, t) {
   return a * (1 - t) * (1 - 2 * t) + 4 * t * (1 - t) * b + c * t * (2 * t - 1);
 }
 const polar = (v) => Math.atan2(Math.hypot(v[0], v[1]), v[2]);
+// Pre-allocated scratch vectors for zero-GC per-frame swing solving
+const _hand = new Vector3(),
+  _point = new Vector3(),
+  _to = new Vector3();
 export function swingPath(grip, blade, key, p, hero) {
   const { up, reach, swing, settle } = p;
   const { start, contact, finish, from, to, axial } = key;
-  const hand = new Vector3(
-    ...start.map((x, i) => arc(x, contact[i], finish[i], reach)),
+  _hand.set(
+    arc(start[0], contact[0], finish[0], reach),
+    arc(start[1], contact[1], finish[1], reach),
+    arc(start[2], contact[2], finish[2], reach),
   );
-  if (hero === 2) hand.x += key.name === "reverse" ? -0.105 : 0.112;
-  if (hero === 3 || hero === 4) hand.z -= 0.052;
-  grip.lerp(hand, up);
+  if (hero === 2) _hand.x += key.name === "reverse" ? -0.105 : 0.112;
+  if (hero === 3 || hero === 4) _hand.z -= 0.052;
+  grip.lerp(_hand, up);
   if (hero === 5 && settle) {
     grip.z += up * (1 - up) * 0.78;
     grip.x += up * (1 - up) * 0.42;
   }
-  const point = new Vector3(...from);
-  if (axial) point.lerp(new Vector3(...to), swing);
+  _point.set(from[0], from[1], from[2]);
+  if (axial) _point.lerp(_to.set(to[0], to[1], to[2]), swing);
   else {
     const angle = -(1 - swing) * polar(from) + swing * polar(to);
     const x = -from[0] * (1 - swing) + to[0] * swing;
     const y = -from[1] * (1 - swing) + to[1] * swing;
     const k = Math.sin(angle) / Math.max(0.01, Math.hypot(x, y));
-    point.set(x * k, y * k, Math.cos(angle));
+    _point.set(x * k, y * k, Math.cos(angle));
   }
-  blade.normalize().lerp(point.normalize(), up);
+  blade.normalize().lerp(_point.normalize(), up);
   // Circumvent the face on return. The drawn sword first clears the hip.
   const opposed = key.name === "dashCut" || key.name === "rising";
   if (hero === 5) {

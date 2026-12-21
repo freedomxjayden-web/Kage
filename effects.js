@@ -112,6 +112,37 @@ function brushArcTex() {
   return new T.CanvasTexture(c);
 }
 
+function bloodPoolTex() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d");
+  const r = g.createRadialGradient(64, 64, 6, 64, 64, 52);
+  r.addColorStop(0, "rgba(118, 12, 14, 0.92)");
+  r.addColorStop(0.55, "rgba(62, 6, 10, 0.72)");
+  r.addColorStop(1, "rgba(24, 4, 6, 0)");
+  g.fillStyle = r;
+  g.beginPath();
+  g.ellipse(64, 64, 44, 34, 0.2, 0, Math.PI * 2);
+  g.fill();
+  for (let i = 0; i < 14; i++) {
+    const a = i * 2.399,
+      d = 26 + (i % 5) * 7.5;
+    g.fillStyle = "rgba(88, 10, 14, 0.78)";
+    g.beginPath();
+    g.ellipse(
+      64 + Math.cos(a) * d,
+      64 + Math.sin(a) * d * 0.78,
+      3 + (i % 4) * 2.2,
+      2 + (i % 3) * 1.4,
+      a,
+      0,
+      Math.PI * 2,
+    );
+    g.fill();
+  }
+  return new T.CanvasTexture(c);
+}
+
 export function effects(scene, actors, camera, rim) {
   const ghost = actors.map((a) => echoPool(scene, a, 3)),
     was = actors.map(() => false),
@@ -126,6 +157,7 @@ export function effects(scene, actors, camera, rim) {
   const shade = document.getElementById("inkShade"),
     map = halo(),
     markMap = slashMark(),
+    bloodMap = bloodPoolTex(),
     arcBrush = brushArcTex();
 
   // Dynamic 3D combat impact PointLight — illuminates armor, helmets & deck on clashes/hits!
@@ -259,14 +291,16 @@ export function effects(scene, actors, camera, rim) {
   }
   let arcIdx = 0;
 
-  // Ground scorch/slash decals on the wooden deck
-  const decalGeo = new T.PlaneGeometry(1.35, 0.28);
-  for (let i = 0; i < 12; i++) {
+  // 24 Persistent Battle Scars on the arena deck (blade gouges + crimson sumi-ink blood splatters!)
+  const decalGeo = new T.PlaneGeometry(1.35, 0.34);
+  const bloodGeo = new T.PlaneGeometry(1.15, 1.15);
+  for (let i = 0; i < 24; i++) {
+    const isBlood = i >= 12;
     const mesh = new T.Mesh(
-      decalGeo,
+      isBlood ? bloodGeo : decalGeo,
       new T.MeshBasicMaterial({
-        map: markMap,
-        color: 0x1a0b09,
+        map: isBlood ? bloodMap : markMap,
+        color: isBlood ? 0xffffff : 0x1a0b09,
         transparent: true,
         depthWrite: false,
       }),
@@ -274,9 +308,10 @@ export function effects(scene, actors, camera, rim) {
     mesh.rotation.x = -Math.PI / 2;
     mesh.visible = false;
     group.add(mesh);
-    decals.push({ mesh, life: 0, total: 10 });
+    decals.push({ mesh, isBlood, life: 0, total: 95 });
   }
-  let decalIdx = 0;
+  let slashDecalIdx = 0,
+    bloodDecalIdx = 12;
 
   let punchDegrees = 0,
     decay = 0.18,
@@ -417,6 +452,13 @@ export function effects(scene, actors, camera, rim) {
       // Crisp metallic lock glint on blade hilt when snapping into guard
       const hPos = point(actors[f.renderIndex].grips[1]);
       triggerFlash(hPos, 0xeef6ff, 6, 0.08);
+      return;
+    }
+    if (kind === "koFall") {
+      // Dramatic heavy ground-slam dust burst when defeated warrior collapses to the deck!
+      const p = new V(f.x, 0.08, f.z);
+      burst("dust", p, 16, "steel", 1.55);
+      burst("leaf", p, 10, "blood", 1.3);
       return;
     }
     if (kind === "chiburi") {
@@ -652,14 +694,29 @@ export function effects(scene, actors, camera, rim) {
       clash ||
       guardBreak
     ) {
-      const d = decals[decalIdx++ % decals.length];
+      const d = decals[slashDecalIdx++ % 12];
       d.mesh.visible = true;
-      d.mesh.position.set(pos.x, 0.009 + (decalIdx % 6) * 0.0005, pos.z);
+      d.mesh.position.set(pos.x, 0.008 + (slashDecalIdx % 6) * 0.0005, pos.z);
       d.mesh.rotation.z = (f.yaw || 0) + (Math.random() - 0.5) * 0.7;
       d.mesh.scale.setScalar(
-        special || guardBreak ? 1.48 : finisher ? 1.25 : 0.98,
+        special || guardBreak ? 1.5 : finisher ? 1.25 : 0.98,
       );
-      d.life = d.total = 10;
+      d.life = d.total = 95;
+    }
+    if (kind === "hit" && b) {
+      // Persistent dark crimson blood-ink splatter on the deck beneath the struck warrior!
+      const bd = decals[12 + (bloodDecalIdx++ % 12)];
+      bd.mesh.visible = true;
+      bd.mesh.position.set(
+        b.x + (Math.random() - 0.5) * 0.35,
+        0.0095 + (bloodDecalIdx % 6) * 0.0004,
+        b.z + (Math.random() - 0.5) * 0.35,
+      );
+      bd.mesh.rotation.z = Math.random() * Math.PI * 2;
+      bd.mesh.scale.setScalar(
+        special || !b.hp ? 1.35 : finisher ? 1.05 : 0.72 + Math.random() * 0.28,
+      );
+      bd.life = bd.total = 95;
     }
 
     // Dramatic Heavy vs Light feel contrast: heavy impacts slam the camera & ground,
@@ -741,16 +798,35 @@ export function effects(scene, actors, camera, rim) {
 
     showCue(cue, outline, enemy);
     showCue(otherCue, otherOutline, localPlayer);
-    // 無心 Iaido stillness charge glint right at his katana hilt
+    // 無心 2-tier Iaido stillness charge glint right at his katana hilt:
+    // 0.45s = silver-white Koiguchi lock | 1.15s = blazing ice-azure "極・明鏡止水" unblockable ready!
     const iai = players?.find(
-      (f) => f.hero === 5 && f.action === "idle" && f.still >= 0.42,
+      (f) => f.hero === 5 && f.action === "idle" && f.still >= 0.45,
     );
     iaiCue.visible = !!iai;
     if (iai) {
       const a = actors[iai.renderIndex];
+      const maxStill = iai.still >= 1.15;
       iaiCue.position.copy(point(a.grips[1]));
-      const pulse = 0.38 + 0.16 * Math.sin(t * 15);
+      iaiCue.material.color.setRGB(
+        maxStill ? 4.2 : 5.2,
+        maxStill ? 9.5 : 7.4,
+        maxStill ? 13.5 : 9.5,
+      );
+      const pulse =
+        (maxStill ? 0.58 : 0.38) + (maxStill ? 0.24 : 0.16) * Math.sin(t * (maxStill ? 22 : 15));
       iaiCue.scale.setScalar(pulse);
+    }
+    // Visual combat state cues: 赤鬼 super-armor ember steam & >78% high-posture danger mist
+    if (players && sim > 0) {
+      for (const f of players) {
+        if (f.hero === 0 && f.action === "attack" && !f.resolved && ["sweep", "finisher", "special"].includes(f.style) && f.age >= f.wind - 0.2 && Math.random() < sim * 22) {
+          burst("spark", new V(f.x + (Math.random() - 0.5) * 0.4, 1.25 + Math.random() * 0.35, f.z + (Math.random() - 0.5) * 0.4), 2, "gold", 0.45);
+        }
+        if (f.posture >= 78 && f.hp > 0 && Math.random() < sim * 10) {
+          burst("dust", new V(f.x + (Math.random() - 0.5) * 0.3, 1.35, f.z + (Math.random() - 0.5) * 0.3), 1, "blood", 0.35);
+        }
+      }
     }
     // Apex anticipation glint right at blade tip during heavy / finisher / special "定勢" coil hold
     const poised = players?.find(
@@ -856,13 +932,18 @@ export function effects(scene, actors, camera, rim) {
       d.life -= dt;
       d.mesh.visible = d.life > 0;
       const age = d.total - d.life;
-      const glow = Math.max(0, 1 - age / 0.85);
-      d.mesh.material.color.setRGB(
-        0.09 + glow * 3.8,
-        0.04 + glow * 1.15,
-        0.04 + glow * 0.26,
-      );
-      d.mesh.material.opacity = Math.min(1, d.life / 2.2) * (0.55 + glow * 0.4);
+      if (d.isBlood) {
+        d.mesh.material.opacity = Math.min(1, d.life / 4) * 0.82;
+      } else {
+        const glow = Math.max(0, 1 - age / 0.85);
+        d.mesh.material.color.setRGB(
+          0.09 + glow * 3.8,
+          0.04 + glow * 1.15,
+          0.04 + glow * 0.26,
+        );
+        d.mesh.material.opacity =
+          Math.min(1, d.life / 4) * (0.55 + glow * 0.4);
+      }
     }
 
     const u = Math.min(1, elapsed / decay);

@@ -109,7 +109,12 @@ for (const r of roster) {
 
 const fx = effects(scene, cast, camera, rim);
 const sfx = createAudio();
+optics.setThunder(() => sfx.thunder());
 const toggleTune = installPanel();
+let previewActor = null,
+  previewIdx = 0,
+  fpsAcc = 0,
+  fpsFrames = 0;
 let poseTime = 0,
   pending = null;
 let selected = 0,
@@ -145,6 +150,8 @@ function frame(y) {
 function pick(i) {
   if (selected !== i) sfx.tone(610, 335, 0.24, 0.095);
   selected = i;
+  previewActor = null;
+  previewIdx = 0;
   transition = 0.38;
   $("hero").textContent = heroes[i];
   $("school").textContent = roster[i].school;
@@ -171,6 +178,31 @@ function pick(i) {
   );
 }
 
+function triggerMenuStrike() {
+  if (!menu || dialog) return;
+  sfx.unlock();
+  const w = weapons[selected];
+  const styles = ["cut", "follow", "finisher"];
+  const style = styles[previewIdx++ % styles.length];
+  const wind = style === "follow" ? w.wind * 0.8 : style === "finisher" ? w.wind * 0.92 : w.wind;
+  const total = wind + w.recovery + (style === "finisher" ? 0.16 : 0.04);
+  previewActor = {
+    hero: selected,
+    id: roster[selected].frame,
+    w,
+    action: "attack",
+    style,
+    age: 0,
+    wind,
+    total,
+    swung: false,
+    draw: selected === 5 && style === "cut",
+    hp: maxHP,
+    yaw: -0.78,
+  };
+}
+$("previewStrike").onclick = triggerMenuStrike;
+
 function display(dt) {
   let small = aspect <= 1;
   height = small
@@ -182,6 +214,14 @@ function display(dt) {
     (settings["legs" + roster[selected].frame] - 1) * 0.853;
   frame(top - height * (small ? 0.42 : 0.425));
   transition = Math.max(0, transition - dt);
+  if (previewActor) {
+    previewActor.age += dt;
+    if (!previewActor.swung && previewActor.age >= previewActor.wind - 0.06) {
+      previewActor.swung = true;
+      sfx.combat("swing", previewActor, null, 0.25);
+    }
+    if (previewActor.age >= previewActor.total) previewActor = null;
+  }
   cast.forEach(({ root, pose }, i) => {
     root.visible = i === selected;
     if (!root.visible) return;
@@ -190,7 +230,9 @@ function display(dt) {
       -0.78 + 0.036 * Math.sin(time * 0.74) + transition ** 2 * 2;
     const shiftX = small ? 0.104 : aspect < 1.5 ? 0.228 : 0.188;
     root.position.set(shiftX * aspect * height, 0, 0);
-    pose(time, {}, true);
+    pose(time, previewActor || {}, !previewActor, dt);
+    if (previewActor) trails[i](previewActor, dt);
+    else trails[i](null, 0);
   });
 }
 const sparks = Array.from({ length: 86 }, () => [
@@ -264,7 +306,18 @@ function loop(now) {
     paused || mobile.blocked || options.open || !$("tune").hidden ? 0 : dt,
     dim,
     prefs.quality === 0,
+    prefs.film !== false,
+    !!prefs.kurosawa,
   );
+  if (prefs.fps) {
+    fpsAcc += dt;
+    fpsFrames++;
+    if (fpsAcc >= 0.35) {
+      const fm = $("fpsMeter");
+      if (fm) fm.textContent = Math.round(fpsFrames / fpsAcc) + " FPS";
+      fpsAcc = fpsFrames = 0;
+    }
+  }
   if (menu) embers();
   if (!$("tune").hidden) {
     const f = duel?.p;
@@ -350,8 +403,12 @@ $("audio").onclick = () => {
   $("audio").setAttribute("aria-label", on ? "關閉音效" : "開啟音效");
 };
 function message(text, sec = 0.64) {
-  delete $("feedback").dataset.side;
-  $("feedback").textContent = text;
+  const el = $("feedback");
+  delete el.dataset.side;
+  el.textContent = text;
+  el.classList.remove("pop");
+  void el.offsetWidth;
+  el.classList.add("pop");
   info = sec;
 }
 function panOf(f) {
@@ -400,6 +457,17 @@ function feedback(kind, f, b, damage) {
     slow = Math.max(slow, 0.18);
     fx.notify("parry", f, b);
     sfx.combat(kind, f, b, pan);
+    return;
+  }
+  if (kind === "koFall") {
+    fx.notify(kind, f, b);
+    sfx.combat(kind, f, b, panOf(f));
+    return;
+  }
+  if (kind === "meikyo") {
+    if (isPlayer) message("極 · 明鏡止水（破防一閃）", 0.78);
+    optics.pulse(0.35, 0);
+    sfx.combat(kind, f, b, panOf(f));
     return;
   }
   if (kind === "koiguchi") {
@@ -471,15 +539,17 @@ function feedback(kind, f, b, damage) {
   if (perfect) {
     message(
       (isPlayer ? "" : isLocal() ? "二人・" : "對手・") +
-        (kind === "parry" ? "完美格擋" : "完美閃避"),
+        (kind === "parry" ? "見切！" : "極限閃避！"),
       1.02,
     );
-    slow = 0.20;
+    optics.pulse(0.85, 0);
+    slow = 0.2;
   } else if (kind === "guardBreak") {
     message((isPlayer ? "" : isLocal() ? "二人・" : "對手・") + "破防！", 0.96);
+    optics.pulse(1.0, 0);
     slow = 0.17;
   } else if (kind === "armorHit") {
-    message((isPlayer ? "對手・" : "") + "霸體硬抗  −" + damage, 0.68);
+    message((isPlayer ? "對手・" : "") + "修羅霸體  −" + damage, 0.68);
   } else if (kind === "hit") {
     const attackName = {
       follow: "連斬",
@@ -492,15 +562,21 @@ function feedback(kind, f, b, damage) {
       dashCut: "穿影閃斬",
       bash: "破勢撞擊",
     };
-    const tag = b.counter
-      ? " · 破綻斬"
-      : b.hitPart === "頭部"
-        ? " · 要害"
-        : f.contactZone === "背擊"
-          ? " · 背擊"
-          : f.draw
-            ? " · 拔刀"
-            : "";
+    const tag = f.meikyo
+      ? " · 明鏡止水"
+      : b.counter
+        ? " · 破綻斬"
+        : b.hitPart === "頭部"
+          ? " · 要害"
+          : f.contactZone === "破甲"
+            ? " · 破甲"
+            : f.contactZone === "貫穿"
+              ? " · 貫穿"
+              : f.contactZone === "背擊"
+                ? " · 背擊"
+                : f.draw
+                  ? " · 拔刀"
+                  : "";
     const comboTag = f.combo >= 2 ? `  ${f.combo} 連擊！` : "";
     message(
       (isPlayer ? "" : isLocal() ? "二人・" : "對手・") +
@@ -511,11 +587,15 @@ function feedback(kind, f, b, damage) {
         comboTag,
       f.style === "finisher" || f.style === "special" ? 0.92 : 0.68,
     );
-    if (f.style === "finisher" || f.style === "special") slow = 0.16;
-    else $("feedback").dataset.side = b.slot;
+    if (f.style === "finisher" || f.style === "special" || f.meikyo) {
+      slow = 0.16;
+      optics.pulse(0.95, 0);
+    } else $("feedback").dataset.side = b.slot;
     if (!b.hp) {
       slow = Math.max(slow, 0.68);
       stop = Math.max(stop, 0.12);
+      // Kurosawa 90ms B&W ink kill flash + radial chroma impact on fatal blow!
+      optics.pulse(1.15, 0.92);
     }
   } else {
     message(
@@ -707,6 +787,11 @@ window.onkeydown = (e) => {
   }
   if (dialog) return;
   if (menu) {
+    if (e.code === "Space") {
+      e.preventDefault();
+      triggerMenuStrike();
+      return;
+    }
     if (e.code === "ArrowLeft" || e.code === "ArrowRight")
       pick((selected + (e.code === "ArrowLeft" ? 5 : 1)) % 6);
     if (
@@ -911,20 +996,24 @@ function hud(game = duel) {
     seals.forEach((s, k) =>
       s.classList.toggle("won", k < (game.wins || wins)[i]),
     );
+    const ki = bar.querySelector(".kiSeal");
+    if (ki) ki.hidden = !(f.power > 0 || (f.hero === 5 && f.still >= 1.15));
     bar.querySelector("small").textContent =
       f.power > 0
         ? f.w.special + "  " + f.power.toFixed(1) + " 秒"
         : f.action === "block" && f.age < f.w.guard
           ? "格擋中"
           : armor(f)
-            ? "霸體"
-            : f.hero === 5 && f.still >= 0.5
-              ? "居合就緒"
-              : phase(f) === "起手"
-                ? f.style === "finisher"
-                  ? "終結起手"
-                  : "起手"
-                : "";
+            ? "修羅霸體"
+            : f.hero === 5 && f.still >= 1.15
+              ? "明鏡止水"
+              : f.hero === 5 && f.still >= 0.5
+                ? "居合就緒"
+                : phase(f) === "起手"
+                  ? f.style === "finisher"
+                    ? "終結起手"
+                    : "起手"
+                  : "";
   });
   $("timer").textContent = isTraining() ? "∞" : Math.ceil(game.clock);
   const roundLabel = ![0, 5, 6].includes(config.mode)
@@ -1049,8 +1138,9 @@ function play(dt) {
     if (winner.action === "idle") {
       const prevV = winner.victory || 0;
       winner.victory = Math.min(1, prevV + dt * 0.56);
-      // Trigger Chiburi blood-flick VFX/SFX & Noto scabbard click at exact choreography beats!
+      // Trigger Chiburi blood-flick VFX/SFX & wipe blade spotless clean!
       if (prevV < 0.48 && winner.victory >= 0.48) {
+        winner.blood = 0;
         fx.notify("chiburi", winner);
         sfx.combat("chiburi", winner, null, panOf(winner));
       }
@@ -1170,8 +1260,28 @@ function finishMatch() {
           wins[1] +
           "　" +
           heroes[contract.rival];
+  // Samurai Mastery Rank Seal (劍聖極 / 劍豪甲 / 武士乙 / 浪人丙)
+  const shots = record.reduce((s, r) => s + (r.shots || 0), 0) || 1;
+  const accPct = Math.round((totalHits * 100) / shots);
+  const maxC = record.reduce((m, r) => Math.max(m, r.combo || 0), 0);
+  const breaksTotal = record.reduce((s, r) => s + (r.breaks || 0), 0);
+  const score =
+    (won ? 45 : 10) +
+    totalParries * 16 +
+    breaksTotal * 14 +
+    Math.min(25, Math.round(accPct * 0.3)) +
+    maxC * 4;
+  const [grade, rankTitle] =
+    score >= 92
+      ? ["極", "劍聖"]
+      : score >= 70
+        ? ["甲", "劍豪"]
+        : score >= 45
+          ? ["乙", "武士"]
+          : ["丙", "浪人"];
   summary =
-    `<b>${title}</b><p>總命中 ${totalHits} 次　完美防守 ${totalParries} 次</p>` +
+    `<div class="rankBadge"><strong>${grade}</strong><span>段位評定 · ${rankTitle}</span></div><br>` +
+    `<b>${title}</b><p>總命中 ${totalHits} 次（${accPct}%）　見切 ${totalParries} 次　破防 ${breaksTotal} 次　最高 ${maxC} 連擊</p>` +
     record
       .slice(-5)
       .map(

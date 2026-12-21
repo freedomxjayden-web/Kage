@@ -16,6 +16,7 @@
     <div id="inkShade"></div>
     <div id="vignette"></div>
     <div id="letterbox" aria-hidden="true"><i></i><i></i></div>
+    <div id="fpsMeter" hidden>60 FPS</div>
     <svg style="position: absolute; width: 0; height: 0">
       <defs>
         <filter id="rough" x="-10%" width="120%" y="-20%" height="140%">
@@ -104,12 +105,17 @@
           <label>難度<select id="level" aria-label="難度"></select></label>
         </div>
         <p id="brief"></p>
-        <button class="brush" id="fight">
-          <span>開始決鬥</span>
-          <svg viewBox="0 0 52 18">
-            <path d="M0 10 45 8 35 1 52 9 35 17 45 11Z" />
-          </svg>
-        </button>
+        <div class="menuActions">
+          <button class="brush" id="fight">
+            <span>開始決鬥</span>
+            <svg viewBox="0 0 52 18">
+              <path d="M0 10 45 8 35 1 52 9 35 17 45 11Z" />
+            </svg>
+          </button>
+          <button id="previewStrike" title="預覽該流派招牌連斬（快捷鍵 Space）">
+            試刀
+          </button>
+        </div>
       </section>
       <aside>
         <svg><use href="#mon" /></svg><b id="hero">赤鬼</b
@@ -121,6 +127,7 @@
         <div class="bar">
           <strong></strong><span>玩家</span>
           <em class="seals"><i></i><i></i></em>
+          <em class="kiSeal" hidden>極</em>
           <div
             class="health"
             role="meter"
@@ -137,6 +144,7 @@
         <div class="bar">
           <strong></strong><span>電腦</span>
           <em class="seals"><i></i><i></i></em>
+          <em class="kiSeal" hidden>極</em>
           <div
             class="health"
             role="meter"

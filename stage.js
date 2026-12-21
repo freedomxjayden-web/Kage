@@ -37,6 +37,33 @@ function timber(c, w, season = 0) {
     "#be7448",
     "#6b392b",
   ];
+  if (season === 3) {
+    // 月下城堡: interlocking Sengoku castle cut-stone flagstones instead of wood planks!
+    c.fillStyle = "#181524";
+    c.fillRect(0, 0, w, w);
+    const rows = 10,
+      cols = 6,
+      rh = w / rows,
+      cw = w / cols;
+    for (let r = 0; r < rows; r++) {
+      const shift = (r % 2) * (cw * 0.5);
+      for (let k = -1; k <= cols; k++) {
+        const x = k * cw + shift,
+          y = r * rh;
+        const shade = 64 + Math.floor(rand() * 26);
+        c.fillStyle = `rgb(${shade},${shade - 2},${shade + 14})`;
+        c.fillRect(x + 3, y + 3, cw - 6, rh - 6);
+        c.strokeStyle = "rgba(180,192,225,0.16)";
+        c.lineWidth = 2;
+        c.strokeRect(x + 4, y + 4, cw - 8, rh - 8);
+        for (let s = 0; s < 14; s++) {
+          c.fillStyle = rand() < 0.5 ? "rgba(12,10,20,0.22)" : "rgba(165,175,210,0.12)";
+          c.fillRect(x + 6 + rand() * (cw - 14), y + 6 + rand() * (rh - 14), 4 + rand() * 14, 2 + rand() * 5);
+        }
+      }
+    }
+    return;
+  }
   const cols = palettes[season] || palettes[0];
   c.fillStyle = seams[season] || "#281822";
   c.fillRect(0, 0, w, w);
@@ -245,8 +272,8 @@ export function stage(scene, dome) {
     boards.color.setHex(
       [0xc9bcb9, 0x9eb8c0, 0xdfe9f2, 0xb2aac2, 0xd4a47e, 0xa87c72][id],
     );
-    boards.roughness = id === 1 ? 0.22 : id === 2 ? 0.76 : 0.84;
-    boards.metalness = id === 1 ? 0.1 : 0.04;
+    boards.roughness = id === 1 ? 0.16 : id === 3 ? 0.68 : id === 2 ? 0.74 : 0.84;
+    boards.metalness = id === 1 ? 0.18 : id === 3 ? 0.08 : 0.04;
     wood.color.setHex(
       [0x912d20, 0x233837, 0x514650, 0x2a1a26, 0x8c230b, 0x48211b][id],
     );
