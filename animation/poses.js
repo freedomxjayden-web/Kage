@@ -258,6 +258,22 @@ const ultSeq = [
   "draw",
 ];
 export function keyPose(hero, style) {
+  if (style === "deathblow") {
+    const name = hero === 3 ? "spearHigh" : hero === 5 ? "draw" : "cleave";
+    const [start, contact, finish, from, to, roll, yaw] = cuts[name];
+    return {
+      name,
+      start,
+      contact,
+      finish,
+      from,
+      to,
+      roll,
+      yaw,
+      axial: name === "spearHigh",
+      rise: false,
+    };
+  }
   if (style === "ultimate") {
     const name = ultSeq[hero] || "cleave";
     const [start, contact, finish, from, to, roll, yaw] = cuts[name];

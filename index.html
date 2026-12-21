@@ -115,6 +115,10 @@
           <button id="previewStrike" title="預覽該流派招牌連斬（快捷鍵 Space）">
             試刀
           </button>
+          <button id="importGlb" title="匯入／拖放外部 Mixamo／Sketchfab .glb 3D 骨骼武士模型">
+            匯入GLB
+          </button>
+          <input id="glbFile" type="file" accept=".glb,.gltf" hidden />
         </div>
       </section>
       <aside>
@@ -169,6 +173,8 @@
         </div>
       </div>
       <div id="prompt" class="calligraphy"></div>
+      <div id="perilSign" class="calligraphy" hidden>危</div>
+      <div id="deathblowPrompt" hidden><b>忍殺</b><span>按 斬擊 / J 發動處決</span></div>
       <div id="feedback" role="status"></div>
       <div id="lesson"></div>
       <div id="chain"></div>
@@ -191,6 +197,9 @@
           <svg><use href="#evade" /></svg>閃避 <kbd>K</kbd></button
         ><button data-act="attack">
           <svg><use href="#sword" /></svg><span>斬擊</span> <kbd>J</kbd>
+        </button>
+        <button id="launchBtn" title="一鍵浮空上挑斬（鍵盤 E / I），接連按斬擊打空中連段">
+          <span>挑飛</span><kbd>E</kbd>
         </button>
         <button id="ultBtn" title="劍意滿 100% 釋放流派覺醒奧義 (R / U)">
           <span>奧義</span><kbd>R</kbd>

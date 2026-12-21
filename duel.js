@@ -103,6 +103,15 @@ function fighter(hero, side) {
     pushX: 0,
     pushZ: 0,
     hp: maxHP,
+    maxHp: maxHP,
+    isBoss: false,
+    bossId: -1,
+    bossPhase: 1,
+    bossScale: 1,
+    bossWaveCd: 2.8,
+    bossPerilCd: 4.6,
+    perilous: false,
+    deathblow: 0,
     posture: 0,
     blood: 0,
     mark: 0,
@@ -142,6 +151,8 @@ function enter(f, action, total = 0) {
   f.trickStep = false;
   f.hitLanded = false;
   f.ultBurst = false;
+  f.perilous = false;
+  f.waveFired = false;
   f.feintRead = false;
   f.softFeinted = false;
   f.still = 0;
@@ -218,6 +229,35 @@ const dirAttack = (x, z, chain, chainStep, rivalAir = 0) =>
                     : "follow"
                 : "cut";
 function decide(f, button, x, z, emit, rival = null) {
+  // One-Tap Dedicated Launcher button ("launch" — PC E/I or Mobile touch button!)
+  if (button === "launch") {
+    if (
+      f.action === "hurt" ||
+      f.action === "dead" ||
+      f.action === "tsuba" ||
+      f.action === "roar"
+    )
+      return false;
+    const canCancel =
+      f.action === "idle" ||
+      f.action === "dodge" ||
+      (f.action === "attack" && f.resolved && f.hitLanded && f.style !== "ultimate");
+    if (!canCancel) return false;
+    const blendSnap = f.action !== "idle" ? snapshot(f) : null;
+    f.queued = null;
+    f.style = "launcher";
+    f.attacks++;
+    const w = f.w;
+    f.wind = w.wind * 0.72;
+    f.range = w.reach + 0.14;
+    f.rangeHint = f.range + 0.8;
+    f.advance = 0.62;
+    f.damage = Math.round(w.damage * 0.94);
+    f.power = f.chain = f.chainStep = 0;
+    enter(f, "attack", f.wind + w.recovery * 0.74);
+    if (blendSnap) f.contact = blendSnap;
+    return true;
+  }
   if (button === "ultimate") {
     if (
       (f.ki || 0) < 100 ||
@@ -548,9 +588,85 @@ export class Duel {
     this.aiX = 0;
     this.aiZ = 0;
     this.ended = false;
+    this.boss = null;
+    this.projectiles = [];
+    this.projSeq = 0;
+    this.allowExecutions = false;
+  }
+  setupBoss(bossCfg) {
+    this.boss = bossCfg;
+    const e = this.e;
+    e.isBoss = true;
+    e.bossId = bossCfg.id;
+    e.bossPhase = 1;
+    e.bossScale = bossCfg.scale || 1.5;
+    e.maxHp = bossCfg.maxHP || 240;
+    e.hp = e.maxHp;
+    e.bossWaveCd = 2.6;
+    e.bossPerilCd = 4.4;
+    this.clock = 150;
+    this.p.x = -2.4;
+    e.x = 2.4;
+  }
+  spawnProjectile(owner, angleOffset = 0, kind = "ghost") {
+    const yaw = owner.yaw + angleOffset;
+    const speed = kind === "fire" ? 7.8 : 9.4;
+    this.projectiles.push({
+      id: ++this.projSeq,
+      owner,
+      x: owner.x + Math.sin(yaw) * 1.15,
+      z: owner.z + Math.cos(yaw) * 1.15,
+      vx: Math.sin(yaw) * speed,
+      vz: Math.cos(yaw) * speed,
+      yaw,
+      radius: kind === "fire" ? 0.64 : 0.52,
+      damage: kind === "fire" ? 19 : 15,
+      kind,
+      life: 2.2,
+      reflected: false,
+    });
+    this.emit("projectileSpawn", owner, owner === this.p ? this.e : this.p);
   }
   input(key, x = 0, z = 0, f = this.p) {
     if (this.ended) return "ignored";
+    const other = f === this.p ? this.e : this.p;
+    // 《隻狼》 Sekiro Deathblow Execution (忍殺・破防處決)!
+    if (
+      this.allowExecutions &&
+      (key === "attack" || key === "ultimate") &&
+      (other.deathblow || 0) > 0 &&
+      distance(f, other) < 3.45 &&
+      f.action !== "hurt" &&
+      f.action !== "dead" &&
+      f.action !== "roar" &&
+      !(f.action === "attack" && f.style === "deathblow")
+    ) {
+      const blendSnap = f.action !== "idle" ? snapshot(f) : null;
+      // Snap cleanly into dramatic close-range execution spacing
+      const ang = target(other, f);
+      const gap = other.isBoss ? 1.38 : 1.12;
+      f.x = other.x + Math.sin(ang) * gap;
+      f.z = other.z + Math.cos(ang) * gap;
+      f.yaw = target(f, other);
+      f.style = "deathblow";
+      f.attacks++;
+      f.wind = 0.24;
+      f.range = 2.6;
+      f.advance = 0.4;
+      f.damage = other.isBoss
+        ? other.bossPhase === 1
+          ? Math.max(45, other.hp - Math.round(other.maxHp * 0.49))
+          : Math.max(95, other.hp)
+        : other.hp;
+      f.power = f.chain = f.chainStep = 0;
+      other.deathblow = 0;
+      enter(f, "attack", 0.78);
+      if (blendSnap) f.contact = blendSnap;
+      awardStyle(f, 70, "deathblow");
+      addKi(f, 35);
+      this.emit("deathblowStart", f, other);
+      return "executed";
+    }
     // Interactive Tsubazeriai (鍔迫合) locked-blade struggle!
     if (f.action === "tsuba") {
       if (f.age < 0.12) return "ignored";
@@ -576,7 +692,6 @@ export class Duel {
       }
       return "ignored";
     }
-    const other = f === this.p ? this.e : this.p;
     if (decide(f, key, x, z, this.emit, other)) return "executed";
     if (settings.buffer > 0) {
       f.queued = { key, x, z, ttl: settings.buffer / 1000 };
@@ -638,7 +753,36 @@ export class Duel {
       if (a.age >= [0.38, 0.29, 0.21][this.level]) this.input("attack", 0, 0, a);
       return;
     }
+    if (a.action === "roar") return;
     if (a.action !== "idle") return;
+    // Boss AI Special Signatures: Sword-Qi / Fire-Wave Barrages & Red "危" Perilous Unblockables!
+    if (a.isBoss) {
+      a.bossWaveCd = Math.max(0, (a.bossWaveCd || 0) - dt);
+      a.bossPerilCd = Math.max(0, (a.bossPerilCd || 0) - dt);
+      if (a.bossWaveCd <= 0 && d > 1.75 && d < 6.4 && this.aiWait <= 0.08) {
+        a.bossWaveCd = a.bossPhase === 2 ? 3.2 : 4.6;
+        if (decide(a, "attack", 0, 1, this.emit, b)) {
+          a.wind = a.bossPhase === 2 ? 0.48 : 0.56;
+          a.total = a.wind + 0.62;
+          a.waveShot = true;
+          this.aiWait = a.total + 0.25;
+          return;
+        }
+      }
+      if (a.bossPerilCd <= 0 && d < 3.4 && this.aiWait <= 0.12) {
+        a.bossPerilCd = a.bossPhase === 2 ? 4.4 : 6.2;
+        if (decide(a, "attack", 1, 0, this.emit, b)) {
+          a.perilous = true;
+          a.wind = a.bossPhase === 2 ? 0.66 : 0.76;
+          a.total = a.wind + 0.68;
+          a.damage = Math.round(a.w.damage * (a.bossPhase === 2 ? 1.9 : 1.55));
+          a.advance = 1.95;
+          this.emit("perilous", a, b);
+          this.aiWait = a.total + 0.3;
+          return;
+        }
+      }
+    }
     if (a.power > 0 && a.age > 0.09) {
       decide(a, "attack", 0, 0);
       return;
@@ -805,8 +949,65 @@ export class Duel {
       f.koFell = true;
       this.emit("koFall", f, b);
     }
-    for (let k of ["cool", "power", "chain", "deflect", "comboTimer", "styleTimer"])
-      f[k] = Math.max(0, f[k] - dt);
+    for (let k of ["cool", "power", "chain", "deflect", "comboTimer", "styleTimer", "deathblow"])
+      f[k] = Math.max(0, (f[k] || 0) - dt);
+    // Boss Phase 2 Blood-Moon / Thunder Awakening at 50% HP!
+    if (f.isBoss && f.bossPhase === 1 && f.hp > 0 && f.hp <= f.maxHp * 0.5) {
+      f.bossPhase = 2;
+      f.posture = 0;
+      f.deathblow = 0;
+      f.hp = Math.max(f.hp, Math.round(f.maxHp * 0.5));
+      enter(f, "roar", 1.02);
+      push(b, f, 8.2);
+      this.emit("bossPhase2", f, b);
+    }
+    // Fire Boss Sword-Qi / Fire-Wave Projectiles right at the swing apex!
+    if (
+      f.action === "attack" &&
+      f.waveShot &&
+      !f.waveFired &&
+      f.age >= f.wind - 0.04
+    ) {
+      f.waveFired = true;
+      f.waveShot = false;
+      const kind = f.bossId === 1 ? "fire" : "ghost";
+      if (f.bossPhase === 2) {
+        this.spawnProjectile(f, -0.34, kind);
+        this.spawnProjectile(f, 0, kind);
+        this.spawnProjectile(f, 0.34, kind);
+      } else {
+        this.spawnProjectile(f, 0, kind);
+      }
+    }
+    // Resolve Sekiro Deathblow Execution strike cleanly at wind apex!
+    if (
+      f.action === "attack" &&
+      f.style === "deathblow" &&
+      !f.resolved &&
+      f.age >= f.wind
+    ) {
+      f.resolved = true;
+      f.hitLanded = true;
+      const dmg = Math.min(b.hp, f.damage);
+      b.hp -= dmg;
+      f.hits++;
+      f.combo = (f.combo || 0) + 1;
+      f.comboTimer = 2.4;
+      f.maxCombo = Math.max(f.maxCombo, f.combo);
+      b.posture = 0;
+      b.hitPart = "忍殺";
+      b.impact = {
+        at: { x: b.x, y: 1.18, z: b.z },
+        velocity: { x: Math.sin(f.yaw) * 5, z: Math.cos(f.yaw) * 5 },
+      };
+      f.impact = b.impact;
+      f.blood = 1;
+      push(b, f, 9.2);
+      const snap = snapshot(b);
+      enter(b, b.hp ? "hurt" : "dead", b.hp ? 0.65 : 99);
+      b.contact = snap;
+      this.emit("deathblowHit", f, b, dmg);
+    }
     if (f.comboTimer <= 0) f.combo = 0;
     if (f.styleTimer <= 0 && f.styleScore > 0) {
       f.styleScore = Math.max(0, f.styleScore - 26 * dt);
@@ -1110,11 +1311,18 @@ export class Duel {
         enter(b, "idle");
         b.contact = defence;
       } else if (!b.passing) b.total = Math.min(b.total, b.age + 0.155);
+      if (a.perilous && perfect) {
+        // Perfect Dodge / Parry against a Red "危" Perilous Boss attack punishes heavily!
+        a.posture = Math.min(99, a.posture + 36);
+        addKi(b, 20);
+        awardStyle(b, 42, "perilCounter");
+      }
       this.emit(evading ? "perfectDodge" : "parry", b, a);
     } else if (evading) {
       this.emit("miss", b, a);
     } else if (
       blocking &&
+      !a.perilous &&
       a.style !== "special" &&
       a.style !== "ultimate" &&
       !a.meikyo
@@ -1134,10 +1342,11 @@ export class Duel {
         b.combo = 0;
         if (!a.power) a.powerSource = "break";
         a.power = Math.max(a.power, 1.55);
+        b.deathblow = 2.1;
         addKi(a, 24);
         awardStyle(a, 28, "guardBreak");
         const broken = snapshot(b);
-        enter(b, "hurt", 0.76);
+        enter(b, "hurt", this.allowExecutions ? 1.85 : 0.76);
         b.contact = broken;
         b.hitPart = "破防";
         push(b, a, 5.4, hit);
@@ -1157,7 +1366,9 @@ export class Duel {
     } else {
       const part = hit?.part || "軀幹";
       const armored =
-        armor(b) && a.style !== "special" && a.style !== "ultimate";
+        (armor(b) || (b.isBoss && b.action === "attack" && b.age < b.wind && !b.perilous && a.style !== "launcher")) &&
+        a.style !== "special" &&
+        a.style !== "ultimate";
       const counterHit = a.hero === 1 && recovering(b) && !armored;
       const lance = a.hero === 3 && a.style === "thrust";
       const zone = lance
@@ -1256,6 +1467,9 @@ export class Duel {
               (part === "頭部" ? 18 : 0) +
               (a.style === "finisher" ? 16 : 0)),
       );
+      if (b.isBoss && b.hp > 0 && b.hp <= b.maxHp * 0.14 && b.bossPhase === 2) {
+        b.deathblow = Math.max(b.deathblow || 0, 2.2);
+      }
       if (armored && b.hp > 0) {
         b.hitPart = "霸體";
         // 赤鬼 修羅霸體反震: striking through hyper-armor shocks attacker's posture!
@@ -1426,6 +1640,77 @@ export class Duel {
       this.collide();
     } else {
       p.current = e.current = null;
+    }
+    // Update 3D Deflectable Sword-Qi & Fire-Wave Projectiles!
+    if (this.projectiles.length) {
+      for (let i = this.projectiles.length - 1; i >= 0; i--) {
+        const pr = this.projectiles[i];
+        pr.life -= dt;
+        pr.x += pr.vx * dt;
+        pr.z += pr.vz * dt;
+        const out = Math.hypot(pr.x, pr.z) > arenaRadius + 2.4 || pr.life <= 0;
+        if (out) {
+          this.projectiles.splice(i, 1);
+          continue;
+        }
+        const foe = pr.owner === p ? e : p;
+        if (Math.hypot(pr.x - foe.x, pr.z - foe.z) <= pr.radius + (foe.isBoss ? 0.65 : 0.42)) {
+          const evading = foe.action === "dodge" && foe.age < foe.w.inv;
+          const blocking = foe.action === "block" && foe.age <= foe.w.guard && front(foe, pr);
+          const parryWin = blocking && foe.age <= foe.w.perfect + 0.065;
+          if (parryWin && !pr.reflected) {
+            // SEKIRO PROJECTILE DEFLECT! Send the crescent wave blazing right back at the Boss!
+            pr.reflected = true;
+            pr.owner = foe;
+            const ang = target(foe, pr.owner === p ? e : p);
+            const spd = Math.hypot(pr.vx, pr.vz) * 1.48;
+            pr.vx = Math.sin(ang) * spd;
+            pr.vz = Math.cos(ang) * spd;
+            pr.yaw = ang;
+            pr.life = 1.8;
+            pr.damage = Math.round(pr.damage * 1.75);
+            foe.parries++;
+            foe.deflect = 0.24;
+            foe.power = 1.85;
+            addKi(foe, 26);
+            awardStyle(foe, 34, "projDeflect");
+            this.emit("projectileDeflect", foe, pr.owner === p ? e : p, pr);
+          } else if (evading) {
+            if (foe.age < 0.16 && !pr.dodged) {
+              pr.dodged = true;
+              addKi(foe, 16);
+              awardStyle(foe, 24, "projDodge");
+              this.emit("perfectDodge", foe, pr.owner);
+            }
+          } else if (blocking) {
+            foe.posture = Math.min(99, foe.posture + 18);
+            push(foe, pr, 3.8);
+            this.emit("guard", foe, pr.owner);
+            this.projectiles.splice(i, 1);
+          } else {
+            const dmg = Math.min(foe.hp, pr.damage);
+            foe.hp -= dmg;
+            foe.posture = Math.min(100, foe.posture + (pr.reflected ? 44 : 18));
+            foe.impact = { at: { x: pr.x, y: 1.1, z: pr.z }, velocity: { x: pr.vx, z: pr.vz } };
+            pr.owner.impact = foe.impact;
+            push(foe, pr, pr.reflected ? 6.8 : 4.8);
+            if (foe.posture >= 100) {
+              foe.posture = 0;
+              foe.deathblow = 2.1;
+              const snap = snapshot(foe);
+              enter(foe, foe.hp ? "hurt" : "dead", foe.hp ? 1.8 : 99);
+              foe.contact = snap;
+              this.emit("guardBreak", pr.owner, foe);
+            } else {
+              const snap = snapshot(foe);
+              enter(foe, foe.hp ? "hurt" : "dead", foe.hp ? 0.38 : 99);
+              foe.contact = snap;
+              this.emit("hit", pr.owner, foe, dmg);
+            }
+            this.projectiles.splice(i, 1);
+          }
+        }
+      }
     }
     if (!p.hp || !e.hp || !this.clock) {
       this.ended = true;

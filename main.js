@@ -9,7 +9,14 @@ import {
   save,
   Tape,
   trials,
+  bosses,
 } from "./session.js";
+import {
+  loadBuiltinGLB,
+  loadCustomGLBFile,
+  attachGLBSkin,
+  detachGLBSkin,
+} from "./glb-rig.js";
 import { setupOptions } from "./controls.js";
 import { phase, armor } from "./collision.js";
 import { director } from "./camera.js";
@@ -65,6 +72,7 @@ const names = {
   airCut: "空中連斬",
   spinSlash: "旋風迴斬",
   ultimate: "覺醒奧義",
+  deathblow: "忍殺處決",
 };
 let contract,
   tape,
@@ -180,6 +188,12 @@ function pick(i) {
   Array.from(choices.children).forEach((b, j) =>
     b.setAttribute("aria-pressed", i === j),
   );
+  const ig = $("importGlb");
+  if (ig) {
+    const hasSkin = !!cast[i]?.glbSkin;
+    ig.classList.toggle("loaded", hasSkin);
+    ig.textContent = hasSkin ? "還原模型" : "匯入GLB";
+  }
 }
 
 function triggerMenuStrike() {
@@ -206,6 +220,59 @@ function triggerMenuStrike() {
   };
 }
 $("previewStrike").onclick = triggerMenuStrike;
+
+// 1-Click & Drag-and-Drop Custom .glb Skinned Character Importer!
+async function applyCustomGLB(file) {
+  if (!file) return;
+  try {
+    const gltfScene = await loadCustomGLBFile(file);
+    const actor = cast[selected];
+    attachGLBSkin(actor, gltfScene, {
+      height: 1.82,
+      label: file.name.replace(/\.[^.]+$/, ""),
+    });
+    const btn = $("importGlb");
+    if (btn) {
+      btn.classList.add("loaded");
+      btn.textContent = "已換模";
+    }
+    $("trait").textContent =
+      "已套用自訂 3D 骨骼模型「" +
+      file.name +
+      "」！所有連招、浮空與奧義自動綁定完成。";
+    sfx.tone(760, 480, 0.28, 0.14);
+  } catch (err) {
+    console.error("GLB import failed:", err);
+    $("trait").textContent = "GLB 模型讀取失敗，請確認檔案為有效 .glb 骨骼模型。";
+  }
+}
+const glbFileInput = $("glbFile");
+const importGlbBtn = $("importGlb");
+if (importGlbBtn && glbFileInput) {
+  importGlbBtn.onclick = () => {
+    if (cast[selected].glbSkin) {
+      detachGLBSkin(cast[selected]);
+      importGlbBtn.classList.remove("loaded");
+      importGlbBtn.textContent = "匯入GLB";
+      $("trait").textContent = roster[selected].tip;
+      return;
+    }
+    glbFileInput.value = "";
+    glbFileInput.click();
+  };
+  glbFileInput.onchange = () => applyCustomGLB(glbFileInput.files?.[0]);
+}
+window.addEventListener("dragover", (e) => {
+  if (menu) e.preventDefault();
+});
+window.addEventListener("drop", (e) => {
+  if (!menu) return;
+  const f = e.dataTransfer?.files?.[0];
+  if (f && /\.(glb|gltf)$/i.test(f.name)) {
+    e.preventDefault();
+    applyCustomGLB(f);
+  }
+});
 
 function display(dt) {
   let small = aspect <= 1;
@@ -387,6 +454,31 @@ function mirrorActor(hero) {
   }
   return mirrors.get(hero);
 }
+const bossActors = new Map();
+function getBossActor(bossCfg) {
+  if (!bossActors.has(bossCfg.id)) {
+    const a = warrior(
+      scene,
+      !roster[bossCfg.hero].frame,
+      false,
+      bossCfg.hero,
+      false,
+    );
+    bossActors.set(bossCfg.id, cast.length);
+    cast.push(a);
+    trails.push(makeTrail(a));
+    fx.register(a);
+    loadBuiltinGLB(bossCfg.glb)
+      .then((glbScene) => {
+        attachGLBSkin(a, glbScene, {
+          height: bossCfg.id === 1 ? 1.88 : 1.82,
+          label: bossCfg.name,
+        });
+      })
+      .catch((err) => console.warn("Boss GLB fallback:", err));
+  }
+  return bossActors.get(bossCfg.id);
+}
 let duel,
   paused = false,
   ready = 0,
@@ -426,10 +518,32 @@ function feedback(kind, f, b, damage) {
     mobile?.touch &&
     prefs.haptics &&
     playhead < 0 &&
-    ["hit", "parry", "perfectDodge", "guardBreak", "guard"].includes(kind)
+    [
+      "hit",
+      "parry",
+      "perfectDodge",
+      "guardBreak",
+      "guard",
+      "launch",
+      "ultimateBurst",
+      "deathblowHit",
+      "bossPhase2",
+      "projectileDeflect",
+      "perilous",
+    ].includes(kind)
   ) {
     navigator.vibrate?.(
-      kind === "hit" ? (f.id ? 12 : 22) : kind === "guard" ? 7 : 28,
+      kind === "deathblowHit" || kind === "bossPhase2" || kind === "ultimateBurst"
+        ? [45, 25, 65]
+        : kind === "launch" || kind === "projectileDeflect" || kind === "guardBreak"
+          ? [24, 14, 34]
+          : kind === "hit"
+            ? f.id
+              ? 14
+              : 26
+            : kind === "guard"
+              ? 8
+              : 24,
     );
   }
   if (isTraining()) trainEvent(kind, f, b);
@@ -445,6 +559,62 @@ function feedback(kind, f, b, damage) {
   }
   const pan = panOf(b || f);
   cameraRig.event(kind, f, b);
+  if (kind === "perilous") {
+    const ps = $("perilSign");
+    if (ps) {
+      ps.hidden = false;
+      ps.style.animation = "none";
+      void ps.offsetWidth;
+      ps.style.animation = "";
+      setTimeout(() => (ps.hidden = true), 720);
+    }
+    message("【危】不可防禦殺招 · 極限閃避！", 0.85);
+    optics.pulse(0.65, 0);
+    fx.notify(kind, f, b);
+    sfx.combat(kind, f, b, panOf(f));
+    return;
+  }
+  if (kind === "bossPhase2") {
+    const bName = contract?.boss?.phase2Name || "第二階段覺醒";
+    bars[1].querySelector("strong").textContent = bName;
+    message("【" + bName + "】血月狂暴！", 1.55);
+    slow = Math.max(slow, 0.45);
+    optics.setBloodMoon(true);
+    optics.pulse(1.2, 0.35);
+    fx.notify(kind, f, b);
+    sfx.combat(kind, f, b, 0);
+    return;
+  }
+  if (kind === "deathblowStart") {
+    message("【忍殺・處決】！", 1.1);
+    slow = Math.max(slow, 0.42);
+    optics.pulse(0.95, 0.25);
+    fx.notify(kind, f, b);
+    sfx.combat(kind, f, b, pan);
+    return;
+  }
+  if (kind === "deathblowHit") {
+    stop = Math.max(stop, 0.14);
+    slow = Math.max(slow, 0.55);
+    optics.pulse(1.25, !b.hp ? 0.96 : 0.42);
+    message("忍殺！  −" + damage, 1.15);
+    fx.notify(kind, f, b);
+    sfx.combat(kind, f, b, pan);
+    return;
+  }
+  if (kind === "projectileSpawn") {
+    sfx.combat(kind, f, b, panOf(f));
+    return;
+  }
+  if (kind === "projectileDeflect") {
+    message("劍氣彈反！", 0.85);
+    stop = Math.max(stop, 0.1);
+    slow = Math.max(slow, 0.16);
+    optics.pulse(0.92, 0);
+    fx.notify(kind, f, b);
+    sfx.combat(kind, f, b, pan);
+    return;
+  }
   if (kind === "trickStep") {
     if (isPlayer) message("瞬影取消！", 0.56);
     optics.pulse(0.45, 0);
@@ -720,7 +890,7 @@ function pollPad() {
   padAxes = [0, 1].map((i) =>
     Math.abs(gamepad.axes[i]) > 0.22 ? gamepad.axes[i] : 0,
   );
-  for (const [i, b] of [4, 1, 0, 9, 3].entries()) {
+  for (const [i, b] of [4, 1, 0, 9, 3, 2].entries()) {
     const pressed = gamepad.buttons[b]?.pressed;
     if (pressed && !padButtons[i]) {
       if (i === 3 && playhead < 0 && !duel.ended) {
@@ -728,6 +898,8 @@ function pollPad() {
         else panel("pause");
       } else if (i === 4) {
         triggerUltimate();
+      } else if (i === 5) {
+        triggerLaunch();
       } else if (i < 3) {
         action(buttons[i]);
         buttons[i].classList.remove("pressed");
@@ -757,6 +929,29 @@ function action(b) {
     if (state === "buffered")
       setTimeout(() => b.classList.remove("buffered"), 200);
   }
+}
+function triggerLaunch(target = duel?.p) {
+  if (locked() || !target) return;
+  const dirs = target === duel.p ? move() : move2();
+  if (stop > 0) {
+    if (target === duel.p) pending = ["launch", ...dirs];
+    else pending2 = ["launch", ...dirs, target];
+  } else {
+    duel.input("launch", ...dirs, target);
+  }
+}
+const launchBtn = $("launchBtn");
+if (launchBtn) {
+  launchBtn.onpointerdown = (e) => {
+    e.preventDefault();
+    launchBtn.classList.add("pressed");
+    triggerLaunch(duel?.p);
+  };
+  launchBtn.onpointerup = launchBtn.onpointercancel = () =>
+    launchBtn.classList.remove("pressed");
+  launchBtn.onclick = (e) => {
+    if (e.detail === 0) triggerLaunch(duel?.p);
+  };
 }
 function triggerUltimate(target = duel?.p) {
   if (locked() || !target) return;
@@ -907,6 +1102,10 @@ window.onkeydown = (e) => {
     document.body.classList.add("clean");
     triggerUltimate(duel?.p);
   }
+  if (e.code === "KeyE" || e.code === "KeyI") {
+    document.body.classList.add("clean");
+    triggerLaunch(duel?.p);
+  }
   const alt = e.code.replace("Numpad", "Digit");
   if (isLocal() && alt === "Digit4" && !locked()) {
     triggerUltimate(duel?.e);
@@ -991,6 +1190,11 @@ function swap(home) {
   $("chain").textContent = "";
   const sr = $("styleRank");
   if (sr) sr.hidden = true;
+  const ps = $("perilSign");
+  if (ps) ps.hidden = true;
+  const dbp = $("deathblowPrompt");
+  if (dbp) dbp.hidden = true;
+  optics.setBloodMoon(false);
   poseTime = 0;
   trails.forEach((t) => t(null));
   $("sky").hidden = $("dust").hidden = !home;
@@ -1018,12 +1222,19 @@ function startRound() {
   const { place, rival, level } = contract;
   choose(place);
   optics.season(place);
+  optics.setBloodMoon(false);
   fx.season(place);
   lights.intensity = [0.85, 0.58, 1.1, 0.42, 0.94, 0.64][place];
 
   duel = new Duel(selected, feedback, Math.random, rival, level);
   duel.lethal = config.mode === 6;
-  if (selected === rival) duel.e.renderIndex = mirrorActor(rival);
+  duel.allowExecutions = true;
+  if (contract.boss) {
+    duel.setupBoss(contract.boss);
+    duel.e.renderIndex = getBossActor(contract.boss);
+  } else if (selected === rival) {
+    duel.e.renderIndex = mirrorActor(rival);
+  }
   cast.forEach(
     (a, i) => (a.root.visible = i === selected || i === duel.e.renderIndex),
   );
@@ -1049,9 +1260,11 @@ function startRound() {
   bars[0].querySelector("span").textContent = isLocal() ? "一人" : "玩家";
   bars[1].querySelector("span").textContent = isLocal()
     ? "二人"
-    : isTraining()
-      ? "師範"
-      : "電腦";
+    : contract.boss
+      ? "妖鬼"
+      : isTraining()
+        ? "師範"
+        : "電腦";
   bars.forEach(
     (bar) =>
       (bar.querySelector(".seals").hidden = ![0, 5, 6].includes(config.mode)),
@@ -1061,7 +1274,10 @@ function startRound() {
   ready = 1.35;
   bars.forEach(
     (bar, i) =>
-      (bar.querySelector("strong").textContent = duel.players[i].w.name),
+      (bar.querySelector("strong").textContent =
+        i === 1 && contract.boss
+          ? contract.boss.name
+          : duel.players[i].w.name),
   );
   sfx.resetSteps();
   sfx.gong();
@@ -1085,10 +1301,12 @@ function hud(game = duel) {
   bars.forEach((bar, i) => {
     const f = game.players[i];
     const hp = bar.querySelector(".health");
+    const cap = f.maxHp || maxHP;
     if (hp.getAttribute("aria-valuenow") !== String(f.hp)) {
       hp.setAttribute("aria-valuenow", f.hp);
+      hp.setAttribute("aria-valuemax", cap);
       hp.querySelector("i").style.width = hp.querySelector("b").style.width =
-        (f.hp * 100) / maxHP + "%";
+        (f.hp * 100) / cap + "%";
     }
     const poise = bar.querySelector(".poise");
     if (poise) {
@@ -1154,9 +1372,16 @@ function hud(game = duel) {
     "danger",
     !menu && game && game.p.hp > 0 && game.p.hp <= 36,
   );
-  buttons[2].classList.toggle("power", game.p.power > 0);
-  buttons[2].querySelector("span").textContent =
-    game.p.power > 0 ? game.p.w.special : "斬擊";
+  const canExec = (game.e.deathblow || 0) > 0 && game.e.hp > 0;
+  const dbp = $("deathblowPrompt");
+  if (dbp) dbp.hidden = !canExec;
+  buttons[2].classList.toggle("deathblow", canExec);
+  buttons[2].classList.toggle("power", !canExec && game.p.power > 0);
+  buttons[2].querySelector("span").textContent = canExec
+    ? "忍殺"
+    : game.p.power > 0
+      ? game.p.w.special
+      : "斬擊";
   if (ultBtn) {
     const readyUlt = (game.p.ki || 0) >= 100;
     ultBtn.classList.toggle("ready", readyUlt);
@@ -1323,6 +1548,7 @@ function play(dt) {
     duel.players,
   );
   dim = pulse.dim;
+  fx.syncProjectiles(duel.projectiles);
   cameraRig.update(duel, dt, aspect, pulse);
   rails(camera, duel.players, stepped);
   hud();
@@ -1357,12 +1583,12 @@ function posePlayers(stepped, game = duel) {
 
 function guide() {
   const [l, k, j] = prefs.keys.map((x) => x.slice(-1));
-  return `<p><b>基礎斬擊與 4 段花式連招（${j}）</b>　WASD／搖桿移動。連按 ${j} 可打出四段斬擊（第 4 段 360° 旋風迴斬）；連段中按 <b>後＋${j}</b> 可打出「浮空挑飛」，目標滯空時連按 ${j} 追打「空中連斬」並砸落地面；連段中按 <b>上下＋${j}</b> 可隨時轉出 360° 旋風斬。</p>
- <p><b>瞬影取消與五大武俠變招</b>　① <b>瞬影取消</b>：命中對手瞬間按 ${k}，零硬直化作殘影閃現至敵人側背續接連招；② <b>虛實變招</b>：起手前段轉方向再按 ${j}；③ <b>破勢撞擊</b>：起手前段按 前＋${l}（或格擋中 前＋${j}）重創 48 架勢；④ <b>穿影閃斬</b>：閃避後段按 ${j} 突襲；⑤ <b>卸力滑步</b>：格擋中按方向＋${k}。</p>
- <p><b>劍意奧義（R / U）與書法評級（D → SSS）</b>　連擊、見切、瞬影取消都會累積劍意條並提升右側劍豪評級（S 級起刀光屬性爆發＋加速回氣）。劍意滿 100% 時隨時按 <b>R</b>（或 <b>U</b>／奧義鍵）釋放流派全屏覺醒奧義（無心可發動 12 重空間斬「次元一閃」）。</p>
- <p><b>格擋 ${l} ／ 閃避 ${k}</b>　刀柄金光後、命中前約 0.13 秒防守觸發完美見切，1.85 秒內再斬發動門派必殺。架勢條滿 100 即破防硬直。</p>
- <p><b>流派</b>　${roster[selected].tip}</p>
- <p><b>本地雙人</b>　一人 WASD 配合 ${j}／${k}／${l}／R，二人方向鍵配合 1／2／3／4。手掣一人用左搖桿、A 斬擊、B 閃避、LB 格擋、Y 奧義。Esc 暫停，F2 調校。</p>`;
+  return `<p><b>基礎斬擊、一鍵挑飛（E / I）與 4 段花式連招（${j}）</b>　WASD／搖桿移動。連按 ${j} 打出四段斬（第 4 段 360° 旋風斬）；隨時按 <b>E / I（或「挑飛」鍵）</b> 一鍵浮空挑飛對手，目標滯空時連按 ${j} 追打空中連斬並砸落地面！</p>
+ <p><b>《隻狼》忍殺處決與瞬影取消</b>　打爆對手架勢條（滿 100）或 Boss 進入斬殺線時，畫面亮起血紅<b>「忍殺」</b>印記，即按 ${j} 發動慢鏡特寫處決！命中瞬間按 ${k} 可零硬直「瞬影取消」閃現至側背續連。</p>
+ <p><b>妖鬼討伐（雙 Boss 模式）</b>　連戰「幽冥劍聖」與巨型「修羅鬼王」！Boss 揮出劍氣／火浪時，抓準時機按 <b>${l} 完美見切可原路反彈劈爆 Boss</b>；見到血紅<b>「危」</b>字殺招不可普通格擋，需極限閃避！</p>
+ <p><b>劍意奧義（R / U）與書法評級（D → SSS）</b>　劍意滿 100% 隨時按 <b>R / U</b>（或奧義鍵）釋放流派全屏覺醒奧義（無心發動 14 重空間裂紋「次元一閃」）。</p>
+ <p><b>自訂外部 3D 模型（.glb）</b>　喺選角畫面點擊「匯入GLB」或直接將任何 Mixamo／Sketchfab／Meshy 骨骼 `.glb` 檔案拖入視窗，即可自動綁骨拎刀出戰！</p>
+ <p><b>本地雙人與手掣</b>　一人 WASD＋${j}/${k}/${l}/E/R，二人方向鍵＋1/2/3/4；手掣 A 斬、X 挑飛、B 閃、LB 擋、Y 奧義。Esc 暫停，F2 調校。</p>`;
 }
 function pauseText() {
   return (
@@ -1400,12 +1626,13 @@ function finishMatch() {
   const m = config.mode,
     won = wins[0] > wins[1],
     k = config.stage;
-  if (won && [1, 2, 3].includes(m)) {
+  if (won && [1, 2, 3, 7].includes(m)) {
     records[m + "." + k] = true;
     save("results", records);
   }
   done =
-    won && k < ([0, drills.length, trials.length, chapters.length][m] || 0) - 1;
+    won &&
+    k < ([0, drills.length, trials.length, chapters.length, 0, 0, 0, bosses.length][m] || 0) - 1;
   const title =
     m === 4
       ? "連勝 " + wave + " 場　·　最佳 " + (records.best || 0) + " 場"

@@ -762,8 +762,31 @@ body.cinema-bars #letterbox i {
   color: #280c0a;
   box-shadow: 0 0 1.1em #ffb94a;
 }
+#pad button:nth-child(3).deathblow {
+  transition: none;
+  background: radial-gradient(circle at 35% 30%, #ff3d3d, #8a040c 75%, #260004);
+  color: #fff6e6;
+  border-color: #ff9a8a;
+  box-shadow: 0 0 1.6em #ff1e24ee;
+  animation: ultPulse 0.55s ease-in-out infinite;
+}
+#pad #launchBtn {
+  top: -0.9em;
+  left: -1.4em;
+  width: 4.3em;
+  height: 4.3em;
+  padding: 0.35em;
+  flex-direction: column;
+  gap: 0.1em;
+  font-size: 0.9em;
+  letter-spacing: 0.1em;
+  color: #d8f4ff;
+  background: #102033cc;
+  border: 1px solid #66d4ff88;
+  box-shadow: 0 0 12px #2ca4ff44;
+}
 #pad #ultBtn {
-  top: -1.6em;
+  top: -1.7em;
   right: 0.2em;
   width: 4.4em;
   height: 4.4em;
@@ -877,6 +900,79 @@ body.cinema-bars #letterbox i {
   width: 0%;
   background: linear-gradient(90deg, #ff7b24, var(--rank-color, #ffe48a));
 }
+#perilSign {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font: 700 clamp(76px, 16vh, 148px)/1 brush, var(--serif);
+  color: #ff1e22;
+  text-shadow:
+    0 0 14px #ff0808,
+    0 0 42px #a80008,
+    0 4px 10px #000;
+  pointer-events: none;
+  z-index: 4;
+  animation: perilFlash 0.68s ease-out forwards;
+}
+#perilSign[hidden] {
+  display: none;
+}
+@keyframes perilFlash {
+  0% { transform: translate(-50%, -50%) scale(2.1); opacity: 0; }
+  18% { transform: translate(-50%, -50%) scale(1.0); opacity: 1; }
+  75% { transform: translate(-50%, -50%) scale(1.06); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(0.92); opacity: 0; }
+}
+#deathblowPrompt {
+  position: absolute;
+  top: 52%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+  z-index: 4;
+  animation: ultPulse 0.65s ease-in-out infinite;
+}
+#deathblowPrompt[hidden] {
+  display: none;
+}
+#deathblowPrompt b {
+  font: 700 clamp(44px, 8.8vh, 88px)/1 brush, var(--serif);
+  color: #ff282c;
+  text-shadow:
+    0 0 22px #ff1212,
+    0 3px 8px #000;
+}
+#deathblowPrompt span {
+  font: 700 clamp(12px, 1.8vh, 17px) var(--serif);
+  letter-spacing: 0.16em;
+  color: #ffe8d6;
+  background: #2b060ae6;
+  border: 1px solid #ff5648aa;
+  padding: 3px 12px;
+}
+#importGlb {
+  border: 1px solid #88c8ff77;
+  background: #141c2ecc;
+  color: #cfeaff;
+  padding: 0 0.85em;
+  letter-spacing: 0.08em;
+  font: 600 0.9em var(--serif);
+  cursor: pointer;
+}
+#importGlb:hover {
+  background: #203456;
+  border-color: #a8e4ff;
+}
+#importGlb.loaded {
+  border-color: #ffd875;
+  color: #fff2c2;
+  background: #3b2210dd;
+}
 #pad button.pressed {
   filter: brightness(1.7);
   transform: scale(0.92);
@@ -943,10 +1039,10 @@ article .brush {
     opacity: 0.85;
   }
   #pad {
-    bottom: 3.2%;
-    right: 2.8%;
+    bottom: 5.2%;
+    right: 3.2%;
     font-size: clamp(10px, 1.08vw, 14px);
-    opacity: 0.52;
+    opacity: 0.62;
     transition: opacity 0.2s;
   }
   #pad:hover {

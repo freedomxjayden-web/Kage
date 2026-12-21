@@ -7,6 +7,35 @@ export const modes = [
   "生存模式",
   "本地雙人",
   "真劍勝負",
+  "妖鬼討伐",
+];
+export const bosses = [
+  {
+    id: 0,
+    name: "幽冥劍聖・怨靈",
+    phase2Name: "幽冥劍聖・雷鬼覺醒",
+    hero: 5,
+    glb: "phantom_kensei",
+    scale: 1.12,
+    maxHP: 220,
+    place: 3,
+    story:
+      "月下古城鬼霧瀰漫。亡命劍聖執念化為幽冥怨靈，揮出撕裂夜空的青藍劍氣封鎖城門。",
+    hint: "完美格擋可將劍氣原路反彈重創 Boss 架勢！見紅光「危」字必殺切記極限閃避，破防後按斬擊觸發《隻狼》忍殺處決！",
+  },
+  {
+    id: 1,
+    name: "修羅鬼王・酒吞",
+    phase2Name: "血月修羅・滅世鬼王",
+    hero: 0,
+    glb: "oni_boss",
+    scale: 1.54,
+    maxHP: 300,
+    place: 5,
+    story:
+      "城寨血火沖天，近二丈高的巨大修羅鬼王踏碎木台降臨。半血將引發血月狂暴、召喚三連業火彈幕！",
+    hint: "彈反熔岩火浪彈幕、極限閃避紅光「危」字絕殺、打爆架勢條即刻發動血紅忍殺處決！",
+  },
 ];
 export const trials = [
   ["一刀決勝", "雙方只剩 1 點體力，先命中者勝。", 5, 3],
@@ -55,7 +84,8 @@ export function plan(hero, wave = 0) {
     place = field,
     title = modes[m],
     hint = "",
-    story = "";
+    story = "",
+    boss = null;
   if (m === 1) [title, hint, rival] = drills[k];
   if (m === 2) [title, hint, rival, place] = trials[k];
   if (m === 3) [title, story, hint, rival, place] = chapters[k];
@@ -65,9 +95,17 @@ export function plan(hero, wave = 0) {
     title = "第 " + (wave + 1) + " 戰";
     hint = "每勝回復 20 點體力，直至落敗。";
   }
-  if (m === 5) hint = "二人共用鍵盤 · 方向鍵移動，1 斬、2 閃、3 擋";
+  if (m === 5) hint = "二人共用鍵盤 · 方向鍵移動，1 斬、2 閃、3 擋、4 奧義";
   if (m === 6)
     hint = "真劍致命對決 · 兩刀定生死，要害／破綻／居合一閃一擊必殺！";
+  if (m === 7) {
+    boss = bosses[k] || bosses[0];
+    rival = boss.hero;
+    place = boss.place;
+    title = boss.name;
+    story = boss.story;
+    hint = boss.hint;
+  }
 
   return {
     rival,
@@ -75,6 +113,7 @@ export function plan(hero, wave = 0) {
     title,
     hint,
     story,
+    boss,
     level: m === 4 ? Math.min(2, level + Math.floor(wave / 4)) : level,
   };
 }
@@ -115,12 +154,20 @@ export function menuControls(refresh) {
   );
   return (hero) => {
     const m = config.mode;
-    const missions = [null, drills, trials, chapters][m];
+    const missions = [
+      null,
+      drills,
+      trials,
+      chapters,
+      null,
+      null,
+      null,
+      bosses.map((b) => [b.name]),
+    ][m];
 
     const p = plan(hero);
-    $("opponent").parentElement.firstChild.nodeValue = missions
-      ? "章節"
-      : "對手";
+    $("opponent").parentElement.firstChild.nodeValue =
+      m === 7 ? "妖鬼" : missions ? "章節" : "對手";
     if (missions)
       fill(
         "opponent",
@@ -136,7 +183,7 @@ export function menuControls(refresh) {
         (v) => (config.opponent = v),
       );
     $("opponent").disabled = m === 4;
-    $("field").disabled = m === 2 || m === 3;
+    $("field").disabled = m === 2 || m === 3 || m === 7;
     $("field").value = p.place;
     $("level").disabled = m === 1 || m === 5;
     const mark = records[m + "." + config.stage];
@@ -165,6 +212,7 @@ export function menuControls(refresh) {
       "開始連戰",
       "雙人決鬥",
       "真劍決鬥",
+      "討伐妖鬼",
     ][m];
   };
 }

@@ -16,10 +16,11 @@ function sky() {
       dim: { value: 1 },
       hour: { value: 0 },
       clock: { value: 0 },
+      bloodMoon: { value: 0 },
     },
     vertexShader:
       "varying vec3 ray; void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-    fragmentShader: `varying vec3 ray;uniform vec3 sun;uniform float dim, hour, clock;
+    fragmentShader: `varying vec3 ray;uniform vec3 sun;uniform float dim, hour, clock, bloodMoon;
  float hash(vec2 p){return fract(sin(dot(p,vec2(17.13,71.47)))*4391.169);}
  float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
  void main(){
@@ -39,6 +40,12 @@ function sky() {
  if(hour==3.)sky=mix(vec3(.125,.14,.31),vec3(.006,.009,.05),smoothstep(.0,.45,h))*(.38+cloud)+vec3(.79,1.,1.36)*(1.-smoothstep(.06,.061,distance(d,normalize(sun+vec3(-.095,.014,0)))) );
  if(hour==4.)sky=mix(vec3(1.14,.59,.29),vec3(.04,.29,.42),smoothstep(.0,.35,h))*(.6+cloud);
  if(hour==5.)sky=mix(vec3(.94,.105,.018),vec3(.056,.019,.04),smoothstep(0.,.23,h))*(.15+1.65*cloud);
+ if(bloodMoon > 0.01){
+   vec3 bSky = mix(vec3(.78,.028,.032), vec3(.038,.006,.02), smoothstep(0.,.42,h)) * (.25 + 1.35 * cloud);
+   float md = distance(d, normalize(sun + vec3(-.06, .08, 0.)));
+   bSky += vec3(2.05, .09, .06) * (1. - smoothstep(.072, .086, md)) + vec3(.92,.04,.03) * exp(-md * 7.);
+   sky = mix(sky, bSky, bloodMoon);
+ }
  gl_FragColor=vec4(sky*dim,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
@@ -160,6 +167,8 @@ export function pipeline(renderer, scene, camera) {
   }
   let chromaPulse = 0,
     killPulse = 0,
+    bloodMoonGoal = 0,
+    bloodMoonCur = 0,
     onThunder = null;
   return {
     dome,
@@ -167,6 +176,13 @@ export function pipeline(renderer, scene, camera) {
     composer,
     setThunder(fn) {
       onThunder = fn;
+    },
+    setBloodMoon(on) {
+      bloodMoonGoal = on ? 1 : 0;
+      if (!on) {
+        bloodMoonCur = 0;
+        dome.material.uniforms.bloodMoon.value = 0;
+      }
     },
     pulse(chroma = 0, kill = 0) {
       chromaPulse = Math.max(chromaPulse, chroma);
@@ -196,7 +212,15 @@ export function pipeline(renderer, scene, camera) {
     },
     draw(menu, dt, dim, low = false, filmOn = true, kurosawa = false) {
       envClock += dt;
-      if (!menu) dome.material.uniforms.clock.value += dt;
+      if (!menu) {
+        dome.material.uniforms.clock.value += dt;
+        bloodMoonCur += (bloodMoonGoal - bloodMoonCur) * Math.min(1, dt * 2.4);
+        dome.material.uniforms.bloodMoon.value = bloodMoonCur;
+        if (bloodMoonCur > 0.05) {
+          fog.color.lerp(new T.Color(0x520a0d), dt * 2.2);
+          back.color.lerp(new T.Color(0xff3822), dt * 2.2);
+        }
+      }
       back.visible = !menu;
       scene.fog = menu ? null : fog;
       dome.material.uniforms.dim.value = dim;

@@ -171,6 +171,7 @@ export function effects(scene, actors, camera, rim) {
     arcs = [],
     pillars = [],
     rifts = [],
+    projMeshes = [],
     decals = [];
   const group = new T.Group();
   scene.add(group);
@@ -376,6 +377,25 @@ export function effects(scene, actors, camera, rim) {
   let jcLife = 0,
     jcPhase = 0;
 
+  // 12 Pooled 3D Deflectable Sword-Qi / Molten Fire-Wave Projectile Meshes!
+  const projGeo = new T.RingGeometry(0.48, 1.05, 36, 1, -Math.PI * 0.44, Math.PI * 0.88);
+  for (let i = 0; i < 12; i++) {
+    const mesh = new T.Mesh(
+      projGeo,
+      new T.MeshBasicMaterial({
+        map: arcBrush,
+        color: new T.Color(1.4, 4.4, 6.2),
+        transparent: true,
+        depthWrite: false,
+        side: T.DoubleSide,
+        blending: T.AdditiveBlending,
+      }),
+    );
+    mesh.visible = false;
+    group.add(mesh);
+    projMeshes.push(mesh);
+  }
+
   // 24 Persistent Battle Scars on the arena deck (blade gouges + crimson sumi-ink blood splatters!)
   const decalGeo = new T.PlaneGeometry(1.35, 0.34);
   const bloodGeo = new T.PlaneGeometry(1.15, 1.15);
@@ -432,6 +452,7 @@ export function effects(scene, actors, camera, rim) {
       p.mesh.visible = false;
       p.life = 0;
     }
+    for (const pm of projMeshes) pm.visible = false;
   }
 
   function burst(kind, pos, count, palette = "gold", speedBoost = 1) {
@@ -595,6 +616,75 @@ export function effects(scene, actors, camera, rim) {
   }
 
   function notify(kind, f, b) {
+    if (kind === "perilous") {
+      // Crimson "危" Perilous Boss attack ignition flash!
+      const pos = new V(f.x, 1.35 * (f.bossScale || 1), f.z);
+      triggerFlash(pos, 0xff1e24, 28, 0.34);
+      spawnWave(pos, [0, f.yaw, 0], [5.8, 0.35, 0.25], 2.2, 0.36, 14, 0);
+      burst("spark", pos, 26, "fire", 1.35);
+      return;
+    }
+    if (kind === "bossPhase2") {
+      // Colossal Phase 2 Awakening Shockwave + Demon Roar Pillars!
+      dark = 1.05;
+      ink = Math.max(ink, 0.35);
+      const pos = new V(f.x, 1.1, f.z);
+      const rgb = f.bossId === 1 ? [5.8, 0.75, 0.16] : [1.4, 4.2, 7.2];
+      spawnWave(new V(f.x, 0.12, f.z), [-Math.PI / 2, 0, 0], rgb, 5.2, 0.68, 10, 0);
+      spawnWave(new V(f.x, 0.35, f.z), [-Math.PI / 2, 0, 0], [6.2, 2.2, 0.6], 3.8, 0.54, -12, 0.9);
+      for (let k = 0; k < 4; k++) {
+        const a = (k * Math.PI) / 2;
+        spawnPillar(new V(f.x + Math.sin(a) * 1.35, 2.4, f.z + Math.cos(a) * 1.35), [0, 0, 0], rgb, 0.9, 1.45, 0.9, 0.72, 12, 1.6);
+      }
+      burst("spark", pos, 72, f.bossId === 1 ? "fire" : "ice", 2.1);
+      triggerFlash(pos, f.bossId === 1 ? 0xff2814 : 0x52d4ff, 40, 0.55);
+      weight = 1.85;
+      punchDegrees = 4.6;
+      decay = 0.45;
+      elapsed = 0;
+      return;
+    }
+    if (kind === "deathblowStart") {
+      // 《隻狼》 Sekiro Deathblow dark crimson silhouette spotlight!
+      dark = 0.98;
+      ink = Math.max(ink, 0.32);
+      const pos = new V(b.x, 1.15, b.z);
+      ghost[f.renderIndex].show(0.48, 0.42);
+      spawnWave(pos, [0, f.yaw, 0], [5.8, 0.22, 0.25], 2.4, 0.36, 10, 0);
+      triggerFlash(pos, 0xff1822, 32, 0.32);
+      return;
+    }
+    if (kind === "deathblowHit") {
+      // Colossal Sekiro crimson blood-ink arc + shockwave + fatal impact punch!
+      dark = 0.85;
+      ink = Math.max(ink, 0.38);
+      const pos = new V(b.x, 1.18, b.z);
+      spawnArc(pos, f.yaw, Math.PI * 0.36, 0.55, [4.6, 0.14, 0.16], 3.4, 2.2, 0.48);
+      spawnArc(pos, f.yaw, Math.PI * 0.64, -0.55, [6.2, 0.35, 0.24], 3.2, 2.4, 0.44);
+      spawnWave(pos, [0, f.yaw, 0], [5.6, 0.4, 0.3], 3.6, 0.42, 14, 0);
+      spawnWave(new V(b.x, 0.08, b.z), [-Math.PI / 2, 0, 0], [4.8, 0.25, 0.22], 3.8, 0.48, 8, 0);
+      burst("spark", pos, 64, "blood", 1.55);
+      burst("spark", pos, 32, "gold", 1.75);
+      triggerFlash(pos, 0xff2222, 38, 0.42);
+      weight = 1.95;
+      punchDegrees = 4.8;
+      decay = 0.42;
+      elapsed = 0;
+      return;
+    }
+    if (kind === "projectileDeflect") {
+      // Blazing golden parry burst when deflecting Boss sword-qi back!
+      const pos = new V(f.x + Math.sin(f.yaw) * 0.7, 1.12, f.z + Math.cos(f.yaw) * 0.7);
+      spawnWave(pos, [0, f.yaw, 0], [5.6, 4.2, 1.2], 2.2, 0.3, 12, 0);
+      burst("spark", pos, 44, "gold", 1.75);
+      triggerFlash(pos, 0xffdf72, 28, 0.25);
+      ink = Math.max(ink, 0.24);
+      weight = 1.35;
+      punchDegrees = 3.2;
+      decay = 0.24;
+      elapsed = 0;
+      return;
+    }
     if (kind === "trickStep") {
       // DMC Vergil Phantom Trick-Step Cancel: triple elemental ghost burst + radial spatial ring!
       const hRGB = HERO_RGB[f.hero] || HERO_RGB[1];
@@ -952,16 +1042,20 @@ export function effects(scene, actors, camera, rim) {
         f.contactZone === "刃心" ||
         f.contactZone === "背擊";
       if (targetArmored) {
-        burst("spark", pos, critical ? 22 : 12, "gold", 1.15);
+        burst("spark", pos, critical ? 28 : 16, "gold", 1.35);
       }
       burst(
         "spark",
         pos,
-        critical ? 30 : targetArmored ? 10 : 18,
+        critical ? 42 : targetArmored ? 14 : 24,
         "blood",
-        critical ? 0.92 : 0.76,
+        critical ? 1.15 : 0.92,
       );
-      if (critical) ink = Math.max(ink, 0.16);
+      if (critical || !f.id) {
+        // Visceral 3D crimson blood-ink spray crescent on heavy/critical slashes!
+        spawnArc(pos, f.yaw, Math.PI * 0.42, (Math.random() - 0.5) * 1.1, [3.2, 0.14, 0.16], critical ? 1.95 : 1.35, 1.8, 0.26);
+      }
+      if (critical) ink = Math.max(ink, 0.2);
     }
     if (guard) {
       // Defender heel-plow dust burst when absorbing a heavy blow
@@ -1411,11 +1505,33 @@ export function effects(scene, actors, camera, rim) {
     );
     leaves.instanceColor.needsUpdate = true;
   }
+  function syncProjectiles(list = []) {
+    for (let i = 0; i < projMeshes.length; i++) {
+      const m = projMeshes[i];
+      const pr = list[i];
+      if (!pr) {
+        m.visible = false;
+        continue;
+      }
+      m.visible = true;
+      m.position.set(pr.x, 1.08, pr.z);
+      m.rotation.set(Math.PI * 0.5, pr.yaw, 0);
+      const sc = pr.kind === "fire" ? 1.55 : 1.25;
+      m.scale.set(sc, sc, sc);
+      if (pr.reflected) m.material.color.setRGB(5.8, 4.4, 1.2);
+      else if (pr.kind === "fire") m.material.color.setRGB(5.6, 1.3, 0.18);
+      else m.material.color.setRGB(1.4, 4.6, 6.8);
+      if (Math.random() < 0.35)
+        burst("spark", new V(pr.x, 1.05, pr.z), 1, pr.reflected ? "gold" : pr.kind === "fire" ? "fire" : "cyan", 0.55);
+    }
+  }
+
   return {
     register: (a) => ghost.push(echoPool(scene, a, 4)),
     reset,
     notify,
     step,
+    syncProjectiles,
     beforePose,
     ground,
     season,

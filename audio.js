@@ -359,6 +359,52 @@ export function createAudio() {
     });
   }
 
+  // Visceral 42Hz-68Hz Cinema Sub-Bass Drop (chest-thumping AAA impact weight!)
+  function subBoom(freqStart = 96, freqEnd = 38, duration = 0.48, volume = 0.52, pan = 0, delay = 0) {
+    if (!enabled || !ac) return;
+    const t = ac.currentTime + delay;
+    const out = route(pan, 0.28);
+    const osc = ac.createOscillator();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(freqStart, t);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(28, freqEnd), t + duration * 0.65);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(volume, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+    osc.connect(g);
+    g.connect(out);
+    osc.start(t);
+    osc.stop(t + duration + 0.04);
+  }
+
+  // Brutal razor blade-through-flesh & cloth-rip transient
+  function fleshCleave(heavy, pan = 0, volume = 0.46) {
+    if (!enabled || !ac) return;
+    noiseBurst({
+      freqStart: heavy ? 4200 : 5800,
+      freqEnd: 460,
+      duration: heavy ? 0.19 : 0.13,
+      volume,
+      q: 1.35,
+      pan,
+      wet: 0.25,
+      attack: 0.0018,
+      useWhite: true,
+    });
+    noiseBurst({
+      freqStart: 920,
+      freqEnd: 165,
+      duration: heavy ? 0.22 : 0.14,
+      volume: volume * 0.82,
+      q: 1.9,
+      pan,
+      wet: 0.3,
+      delay: 0.012,
+      attack: 0.004,
+    });
+  }
+
   // Subtle gritty breath/kiai formant burst (grounded samurai exertion, never cartoonish)
   function kiai(heavy, pan = 0, volume = 0.12) {
     if (!enabled || !ac) return;
@@ -611,6 +657,131 @@ export function createAudio() {
   }
   function playCombat(kind, f, b, pan = 0) {
     const heavy = !f.id;
+    if (kind === "perilous") {
+      // Sekiro iconic "危" piercing dual-blade warning shimmer + ominous sub swell!
+      duckAmbience(0.55);
+      steelClang({
+        base: 1960,
+        duration: 0.68,
+        volume: 0.62,
+        bright: 1.85,
+        pan,
+        wet: 0.65,
+        heavy: false,
+      });
+      steelClang({
+        base: 1380,
+        duration: 0.58,
+        volume: 0.46,
+        bright: 1.4,
+        pan,
+        wet: 0.6,
+        heavy: true,
+      });
+      subBoom(110, 44, 0.42, 0.48, pan);
+      return;
+    }
+    if (kind === "bossPhase2") {
+      // Terrifying Demon Oni Phase 2 Blood-Moon Roar + Double O-Daiko + Sub Earthquake!
+      duckAmbience(1.2);
+      subBoom(92, 30, 0.95, 0.78, 0);
+      taiko(42, 0.72, -0.25, 0);
+      taiko(38, 0.72, 0.25, 0.16);
+      // Formant demon bellow
+      const t = ac ? ac.currentTime : 0;
+      if (enabled && ac) {
+        const osc = ac.createOscillator();
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(148, t);
+        osc.frequency.exponentialRampToValueAtTime(52, t + 0.85);
+        const bp = ac.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.setValueAtTime(420, t);
+        bp.frequency.exponentialRampToValueAtTime(160, t + 0.85);
+        bp.Q.value = 2.4;
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.42, t + 0.08);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.92);
+        osc.connect(bp);
+        bp.connect(g);
+        g.connect(route(0, 0.75));
+        osc.start(t);
+        osc.stop(t + 0.96);
+      }
+      noiseBurst({
+        freqStart: 620,
+        freqEnd: 110,
+        duration: 0.88,
+        volume: 0.56,
+        q: 1.2,
+        pan: 0,
+        wet: 0.72,
+        attack: 0.04,
+      });
+      return;
+    }
+    if (kind === "deathblowStart") {
+      // Sekiro Deathblow heartbeat thump + razor slow-mo steel draw!
+      duckAmbience(0.95);
+      subBoom(82, 34, 0.36, 0.68, pan);
+      steelClang({
+        base: 2420,
+        duration: 0.45,
+        volume: 0.54,
+        bright: 1.75,
+        pan,
+        wet: 0.62,
+        heavy: false,
+      });
+      return;
+    }
+    if (kind === "deathblowHit") {
+      // Colossal execution impale + crimson flesh-cleave + earthquake sub-drop + temple bell!
+      duckAmbience(1.1);
+      subBoom(110, 30, 0.78, 0.82, pan);
+      taiko(40, 0.76, pan);
+      fleshCleave(true, pan, 0.72);
+      steelClang({
+        base: 840,
+        duration: 1.35,
+        volume: 0.68,
+        bright: 1.45,
+        pan,
+        wet: 0.74,
+        heavy: true,
+      });
+      return;
+    }
+    if (kind === "projectileSpawn") {
+      noiseBurst({
+        freqStart: 2800,
+        freqEnd: 520,
+        duration: 0.34,
+        volume: 0.44,
+        q: 1.7,
+        pan,
+        wet: 0.55,
+        useWhite: true,
+      });
+      subBoom(120, 56, 0.24, 0.34, pan);
+      return;
+    }
+    if (kind === "projectileDeflect") {
+      // Blazing Sekiro crescent-wave reflect bell + kinetic boom!
+      duckAmbience(0.45);
+      steelClang({
+        base: 1580,
+        duration: 1.25,
+        volume: 0.78,
+        bright: 1.85,
+        pan,
+        wet: 0.72,
+        heavy: false,
+      });
+      subBoom(130, 48, 0.32, 0.52, pan);
+      return;
+    }
     if (kind === "trickStep") {
       // Vergil Trick high-velocity spatial warp zip!
       noiseBurst({
@@ -1172,9 +1343,17 @@ export function createAudio() {
       }
       if (special || !b?.hp) duckAmbience(0.7);
       // Dual-track impact: heavy iron plate dent on armored targets vs visceral cloth-rip & flesh cut on Ronin
+      subBoom(
+        special ? 98 : heavy ? 86 : 112,
+        special ? 32 : heavy ? 38 : 48,
+        special ? 0.54 : heavy ? 0.38 : 0.22,
+        special ? 0.68 : heavy ? 0.52 : 0.32,
+        pan,
+      );
+      fleshCleave(heavy || special, pan, special ? 0.62 : heavy ? 0.5 : 0.4);
       taiko(
-        special ? 48 : heavy ? 62 : 84,
-        special ? 0.62 : heavy ? 0.48 : 0.36,
+        special ? 46 : heavy ? 60 : 82,
+        special ? 0.68 : heavy ? 0.52 : 0.38,
         pan,
       );
       noiseBurst({

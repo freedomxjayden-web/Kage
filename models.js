@@ -2367,6 +2367,7 @@ export function warrior(
           );
           m.rotation.x = -PI / 2;
           m.renderOrder = 1;
+          m.userData.isContactShadow = true;
           root.add(m);
           return m;
         })
@@ -2449,7 +2450,8 @@ export function warrior(
     const width = settings["shoulder" + id] * heroScale[2],
       leg = settings["legs" + id] * heroScale[3],
       headSize = settings["head" + id] * heroScale[1];
-    root.scale.setScalar(settings["size" + id] * profiles[hero].size);
+    const bossMult = s.bossScale || 1;
+    root.scale.setScalar(settings["size" + id] * profiles[hero].size * bossMult);
     let rise = (leg - 1) * 0.853 * (1 - dead);
     const spinQ = spin
       ? new T.Quaternion().setFromAxisAngle(V(0, 1, 0), spin)
@@ -2720,7 +2722,24 @@ export function warrior(
         .multiply(rig.chest.quaternion)
         .slerp(upper.quaternion, 0.44 + 0.19 * open);
     }
+    if (actorRef.glbSkin) actorRef.glbSkin.sync();
   }
+  const actorRef = {
+    root,
+    id,
+    hero,
+    body,
+    head,
+    rig,
+    arms,
+    sword,
+    tip,
+    base,
+    grips,
+    second,
+    pose,
+    glbSkin: null,
+  };
   if (!bare)
     root.traverse((o) => {
       if (
@@ -2733,19 +2752,5 @@ export function warrior(
       }
     });
   pose(0);
-  return {
-    root,
-    pose,
-    tip,
-    base,
-    head,
-    sword,
-    arms,
-    body,
-    grips,
-    id,
-    hero,
-    rig,
-    second,
-  };
+  return actorRef;
 }

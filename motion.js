@@ -73,10 +73,14 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
   const step = evade(s),
     dodge = step.plant;
   const hurt = action === "hurt" ? sin(PI * Math.sqrt(a)) : 0;
+  const roar = action === "roar" ? Math.sin(PI * Math.min(1, a)) : 0;
   const tsuba = action === "tsuba" ? smooth(age / 0.08) : 0;
   const hitPart = s.hitPart || "";
   const headHit = hitPart === "頭部" ? hurt : 0;
-  const guardBroken = hitPart === "破防" ? hurt : 0;
+  const guardBroken =
+    hitPart === "破防" || (s.deathblow || 0) > 0
+      ? Math.max(hurt, (s.deathblow || 0) > 0 ? 0.88 : 0)
+      : 0;
   const armHit = hitPart === "上臂" || hitPart === "前臂" ? hurt : 0;
   const legHit = hitPart === "大腿" || hitPart === "小腿" ? hurt : 0;
   const stagger =
@@ -104,6 +108,9 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
       spin = (s.chainStep % 2 ? 1 : -1) * 0.45 * timeline.swing;
     } else if (style === "launcher") {
       lift = Math.sin(PI * timeline.swing) * 0.24;
+    } else if (style === "deathblow") {
+      lift = Math.sin(PI * timeline.swing) * 0.28;
+      spin = (hero === 2 ? 1 : 0) * Math.PI * 2 * timeline.swing;
     } else if (style === "ultimate") {
       if (hero === 0) lift = Math.sin(PI * timeline.swing) * 0.56;
       else if (hero === 1) {
@@ -161,6 +168,7 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
     recoil * 0.21 +
     ring * 0.042 -
     hurt * 0.42 * (s.recoilZ ?? 1) -
+    roar * 0.36 -
     juggled * 0.48 -
     headHit * 0.2 -
     guardBroken * 0.26 +
@@ -184,6 +192,7 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
     recoil * 0.095 -
     hurt * 0.14 -
     guardBroken * 0.16 -
+    roar * 0.06 -
     legHit * 0.15 -
     // True Namba-aruki & Suriashi level center-of-gravity (virtually zero bouncy head bob!)
     walk * (H ? 0.0065 : 0.002) * cos(stride * 2) -

@@ -15,8 +15,22 @@ const css = read("dist/" + stylesheet[1]).replace(
 );
 const credits =
   read("public/OFL.txt") + "\n" + read("node_modules/three/LICENSE");
+const glbMap = {};
+const modelsDir = "public/models";
+if (fs.existsSync(modelsDir)) {
+  for (const file of fs.readdirSync(modelsDir)) {
+    if (file.endsWith(".glb")) {
+      glbMap[file.replace(/\.glb$/, "")] = fs
+        .readFileSync(modelsDir + "/" + file)
+        .toString("base64");
+    }
+  }
+}
+const glbScript = Object.keys(glbMap).length
+  ? "<script>window.__KAGE_GLBS__=" + JSON.stringify(glbMap) + ";</script>"
+  : "";
 const output = entry
-  .replace(script[0], () => '<script type="module">' + source + "</script>")
+  .replace(script[0], () => glbScript + '<script type="module">' + source + "</script>")
   .replace(stylesheet[0], () => "<style>" + css + "</style>")
   .replace(
     "</body>",
