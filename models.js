@@ -112,16 +112,46 @@ const texCloth = pbrTex("cloth"),
   texContact = contactShadowTex();
 const contactGeo = new T.PlaneGeometry(0.36, 0.44);
 // Cloth, urushi lacquer, skin, forged steel, blade bevel, gilt hardware, and stylized eye glint.
+// Inject Stylized Dark-Samurai Chiaroscuro + Sharp Anime Fresnel Rim Light & Grazing Ink Edge
+function stylizeMaterial(mat, rimStrength, contrastBoost, inkEdge = 0) {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uRimStrength = { value: rimStrength };
+    shader.uniforms.uContrast = { value: contrastBoost };
+    shader.uniforms.uInkEdge = { value: inkEdge };
+    shader.fragmentShader =
+      "uniform float uRimStrength;\nuniform float uContrast;\nuniform float uInkEdge;\n" +
+      shader.fragmentShader;
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <dithering_fragment>",
+      `
+      vec3 kViewDir = normalize( vViewPosition );
+      float kNdotV = clamp( abs( dot( normalize( normal ), kViewDir ) ), 0.0, 1.0 );
+      float kRim = smoothstep( 0.56, 0.86, 1.0 - kNdotV );
+      float kLuma = dot( gl_FragColor.rgb, vec3( 0.299, 0.587, 0.114 ) );
+      float kBand = mix( 0.82, 1.14, smoothstep( 0.16, 0.58, kLuma ) );
+      gl_FragColor.rgb = mix( gl_FragColor.rgb, gl_FragColor.rgb * kBand, uContrast );
+      if ( uInkEdge > 0.0 ) {
+        float kEdge = smoothstep( 0.82, 0.96, 1.0 - kNdotV );
+        gl_FragColor.rgb = mix( gl_FragColor.rgb, gl_FragColor.rgb * 0.24, kEdge * uInkEdge );
+      }
+      vec3 kRimTint = mix( vec3( 0.72, 0.88, 1.0 ), vec3( 1.0, 0.82, 0.58 ), 0.36 );
+      gl_FragColor.rgb += kRimTint * kRim * uRimStrength;
+      #include <dithering_fragment>
+      `,
+    );
+  };
+  return mat;
+}
 const materials = [
   ...[
-    [0, 0.88, texCloth, 0.011],
-    [0.34, 0.34, texArmor, 0.009],
-    [0, 0.56, null, 0],
-    [0.76, 0.24, texSteel, 0.007],
-    [0.52, 0.18, texSteel, 0.005],
-    [0.64, 0.28, texArmor, 0.007],
-  ].map(
-    ([metalness, roughness, map, bumpScale]) =>
+    [0, 0.86, texCloth, 0.011, 0.26, 0.34, 0.68],
+    [0.38, 0.3, texArmor, 0.009, 0.44, 0.38, 0],
+    [0, 0.54, null, 0, 0.2, 0.26, 0.45],
+    [0.82, 0.2, texSteel, 0.007, 0.56, 0.28, 0],
+    [0.58, 0.14, texSteel, 0.005, 0.68, 0.24, 0],
+    [0.68, 0.24, texArmor, 0.007, 0.52, 0.32, 0],
+  ].map(([metalness, roughness, map, bumpScale, rimStrength, contrast, inkEdge]) =>
+    stylizeMaterial(
       new T.MeshStandardMaterial({
         vertexColors: true,
         metalness,
@@ -129,8 +159,47 @@ const materials = [
         ...(map ? { bumpMap: map, bumpScale, roughnessMap: map } : {}),
         side: T.DoubleSide,
       }),
+      rimStrength,
+      contrast,
+      inkEdge,
+    ),
   ),
   new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }),
+];
+// Inverted-hull Fine Sumi-Ink Outline shader for solid armor, helmets, and weapons (zero wavy-cloth bleed)
+function makeOutlineMat(width) {
+  return new T.ShaderMaterial({
+    uniforms: {
+      uWidth: { value: width },
+      uColor: { value: new T.Color(0x0b0811) },
+    },
+    vertexShader: `
+      uniform float uWidth;
+      void main() {
+        vec3 p = position + normalize(normal) * uWidth;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      void main() {
+        gl_FragColor = vec4(uColor, 1.0);
+      }
+    `,
+    side: T.BackSide,
+    depthWrite: true,
+    polygonOffset: true,
+    polygonOffsetFactor: 2,
+    polygonOffsetUnits: 2,
+  });
+}
+const outlineMats = [
+  null, // 0 cloth uses clean screen-space Fresnel ink edge (zero fold bleed-through)
+  makeOutlineMat(0.0024), // 1 armor
+  null, // 2 skin uses clean screen-space Fresnel ink edge
+  makeOutlineMat(0.0016), // 3 steel
+  makeOutlineMat(0.0014), // 4 blade bevel
+  makeOutlineMat(0.0019), // 5 gilt
 ];
 
 // Per-clan dyes are baked into vertex colours, leaving metal and skin independent.
@@ -280,6 +349,13 @@ class Carve {
       geo.setIndex(ids);
       geo.computeVertexNormals();
       this.joint.add(new T.Mesh(geo, materials[i]));
+      if (outlineMats[i] && pos.length >= 180) {
+        const inkMesh = new T.Mesh(geo, outlineMats[i]);
+        inkMesh.userData.isOutline = true;
+        inkMesh.castShadow = false;
+        inkMesh.receiveShadow = false;
+        this.joint.add(inkMesh);
+      }
     });
     this.parts = null;
     return this.joint;
@@ -1750,8 +1826,8 @@ function limb(root, H, f, hero = H ? 0 : 1) {
       ],
       0.004,
     );
-  // Padded gusset under a convex knee plate and a rolled edge.
-  b.stud(clothMain, 0, 0, 0, 0.098, 0.105, 0.098, 0, 18);
+  // Streamlined adult knee cap gusset (removed bulbous primitive sphere look)
+  b.stud(clothMain, 0, 0, 0, 0.072, 0.078, 0.072, 0, 18);
   b.shell(
     H ? armorPlate : iron,
     [
@@ -1873,12 +1949,12 @@ function limb(root, H, f, hero = H ? 0 : 1) {
   }
   b.stud(
     clothMain,
-    -0.019 * f,
+    -0.016 * f,
     0,
     0,
-    H ? 0.108 : 0.082,
-    0.08,
-    H ? 0.102 : 0.078,
+    H ? 0.088 : 0.068,
+    0.068,
+    H ? 0.084 : 0.065,
     0,
     20,
   );
@@ -1987,9 +2063,9 @@ function limb(root, H, f, hero = H ? 0 : 1) {
     0,
     0,
     0,
-    H ? 0.078 : 0.066,
-    0.078,
-    H ? 0.078 : 0.066,
+    H ? 0.06 : 0.05,
+    0.062,
+    H ? 0.06 : 0.05,
     0,
     16,
   );
@@ -2019,13 +2095,14 @@ function limb(root, H, f, hero = H ? 0 : 1) {
   return { thigh, shin, foot, upper, pad, lower };
 }
 // The visible mesh, contact capsules and trail share these local blade dimensions.
+// Heroically elongated dark-samurai weapons (imposing Ōdachi, sleek Katana, twin Ninjatō, imperial Yari, Yamato Iaido blade)
 export const bladeProfiles = [
-  { length: 1.39, width: 0.053, curve: 0.105 },
-  { length: 1.076, width: 0.029, curve: 0.105 },
-  { length: 0.66, width: 0.024, curve: 0.038 },
-  { length: 1.72, width: 0.044, curve: 0, start: 0.68 },
-  { length: 1.54, width: 0.052, curve: 0.135, start: 0.45 },
-  { length: 1.14, width: 0.025, curve: 0.068 },
+  { length: 1.50, width: 0.056, curve: 0.118 },
+  { length: 1.13, width: 0.03, curve: 0.112 },
+  { length: 0.78, width: 0.026, curve: 0.046 },
+  { length: 1.86, width: 0.046, curve: 0, start: 0.68 },
+  { length: 1.66, width: 0.054, curve: 0.145, start: 0.45 },
+  { length: 1.27, width: 0.026, curve: 0.078 },
 ];
 function handleY(hero, f) {
   if (hero === 2) return 0;
@@ -2299,7 +2376,7 @@ export function warrior(
   const bladeMats = [];
   if (bladeMesh) {
     bladeMesh.traverse((o) => {
-      if (o.isMesh && o.material) {
+      if (o.isMesh && o.material && !o.userData.isOutline) {
         o.material = o.material.clone();
         bladeMats.push(o.material);
       }
@@ -2310,7 +2387,7 @@ export function warrior(
     const sb = second.sword.getObjectByName("BladeMesh");
     if (sb)
       sb.traverse((o) => {
-        if (o.isMesh && o.material) {
+        if (o.isMesh && o.material && !o.userData.isOutline) {
           o.material = o.material.clone();
           secondBladeMats.push(o.material);
         }
@@ -2646,7 +2723,11 @@ export function warrior(
   }
   if (!bare)
     root.traverse((o) => {
-      if (o.isMesh && (!contactShadows || !contactShadows.includes(o))) {
+      if (
+        o.isMesh &&
+        !o.userData.isOutline &&
+        (!contactShadows || !contactShadows.includes(o))
+      ) {
         o.castShadow = true;
         o.receiveShadow = true;
       }

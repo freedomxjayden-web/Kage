@@ -5,20 +5,38 @@ const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const sat = (x) => Math.max(0, Math.min(1, x));
 const point = (obj) => obj.getWorldPosition(new V());
 
-// Multi-echo ghost trail pool for agile dodges & finishers
-function echoPool(scene, actor, count = 3) {
+const HERO_HEX = [
+  0xff4c18, // 0 赤鬼: Crimson Hellfire
+  0x38e4ff, // 1 雪月: Azure Tempest
+  0xb96bff, // 2 影鴉: Violet Lightning
+  0xc8f0ff, // 3 白鶴: Silver Dragon
+  0xffc940, // 4 不動: Golden Vajra
+  0x64c6ff, // 5 無心: Vergil Judgement Ice-Blue
+];
+const HERO_RGB = [
+  [5.4, 1.35, 0.25],
+  [0.65, 3.8, 5.2],
+  [3.4, 1.2, 6.2],
+  [3.6, 4.5, 5.6],
+  [5.2, 3.6, 0.7],
+  [1.4, 3.8, 6.8],
+];
+
+// Multi-echo ghost trail pool for agile dodges, Trick-Step cancels & Ultimates
+function echoPool(scene, actor, count = 4) {
   const slots = [];
+  const tint = HERO_HEX[actor.hero] ?? (actor.id ? 0x6cecff : 0xff7b38);
   for (let i = 0; i < count; i++) {
     const group = new T.Group(),
       pairs = [];
     const mat = new T.MeshBasicMaterial({
-      color: actor.id ? 0x6cecff : 0xff7b38,
+      color: tint,
       transparent: true,
       depthWrite: false,
       blending: T.AdditiveBlending,
     });
     actor.root.traverse((src) => {
-      if (!src.isMesh || !src.frustumCulled) return;
+      if (!src.isMesh || !src.frustumCulled || src.userData.isOutline) return;
       const mesh = new T.Mesh(src.geometry, mat);
       mesh.matrixAutoUpdate = false;
       group.add(mesh);
@@ -26,7 +44,7 @@ function echoPool(scene, actor, count = 3) {
     });
     group.visible = false;
     scene.add(group);
-    slots.push({ group, pairs, mat, remaining: 0, total: 0.34 });
+    slots.push({ group, pairs, mat, remaining: 0, total: 0.34, peak: 0.24 });
   }
   let idx = 0;
   return {
@@ -34,16 +52,17 @@ function echoPool(scene, actor, count = 3) {
       const s = slots[idx % slots.length];
       for (const [src, mesh] of s.pairs) mesh.matrix.copy(src.matrixWorld);
     },
-    show(dur = 0.34) {
+    show(dur = 0.34, peak = 0.22) {
       const s = slots[idx++ % slots.length];
       for (const [src, mesh] of s.pairs) mesh.matrix.copy(src.matrixWorld);
       s.remaining = s.total = dur;
+      s.peak = peak;
     },
     tick(dt) {
       for (const s of slots) {
         s.remaining = Math.max(0, s.remaining - dt);
         s.group.visible = s.remaining > 0;
-        s.mat.opacity = 0.14 * (s.remaining / s.total) ** 1.35;
+        s.mat.opacity = s.peak * (s.remaining / s.total) ** 1.25;
       }
     },
     reset() {
@@ -144,12 +163,14 @@ function bloodPoolTex() {
 }
 
 export function effects(scene, actors, camera, rim) {
-  const ghost = actors.map((a) => echoPool(scene, a, 3)),
+  const ghost = actors.map((a) => echoPool(scene, a, 4)),
     was = actors.map(() => false),
     last = actors.map(() => 0),
     pool = [],
     waves = [],
     arcs = [],
+    pillars = [],
+    rifts = [],
     decals = [];
   const group = new T.Group();
   scene.add(group);
@@ -247,10 +268,10 @@ export function effects(scene, actors, camera, rim) {
   leaves.frustumCulled = false;
   group.add(leaves);
 
-  // Expanding 3D impact shockwave rings
-  for (let i = 0; i < 8; i++) {
+  // Expanding 3D impact shockwave rings (expanded pool for elemental Ultimates & Judgement Cut)
+  for (let i = 0; i < 16; i++) {
     const mesh = new T.Mesh(
-      new T.RingGeometry(0.86, 1, 64),
+      new T.RingGeometry(0.82, 1, 64),
       new T.MeshBasicMaterial({
         color: new T.Color(3.2, 1.5, 0.55),
         transparent: true,
@@ -261,19 +282,19 @@ export function effects(scene, actors, camera, rim) {
     );
     mesh.visible = false;
     group.add(mesh);
-    waves.push({ mesh, life: 0 });
+    waves.push({ mesh, life: 0, spinRate: 0, rise: 0 });
   }
 
   // 3D Sword-Qi crescent blade arcs (劍氣斬擊波)
   const arcGeo = new T.RingGeometry(
-    0.62,
+    0.58,
     1.0,
     42,
     1,
-    -Math.PI * 0.42,
-    Math.PI * 0.84,
+    -Math.PI * 0.45,
+    Math.PI * 0.9,
   );
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 14; i++) {
     const mesh = new T.Mesh(
       arcGeo,
       new T.MeshBasicMaterial({
@@ -290,6 +311,70 @@ export function effects(scene, actors, camera, rim) {
     arcs.push({ mesh, v: new V(), life: 0, total: 0.28, max: 1.4 });
   }
   let arcIdx = 0;
+
+  // 3D Elemental Pillars / Beams / Tornado Columns / Vajra Domes (6 Ultimate VFX bank)
+  const pillarGeo = new T.CylinderGeometry(0.24, 0.58, 4.6, 18, 1, true);
+  for (let i = 0; i < 8; i++) {
+    const mesh = new T.Mesh(
+      pillarGeo,
+      new T.MeshBasicMaterial({
+        color: new T.Color(5, 1.4, 0.3),
+        transparent: true,
+        depthWrite: false,
+        side: T.DoubleSide,
+        blending: T.AdditiveBlending,
+      }),
+    );
+    mesh.visible = false;
+    group.add(mesh);
+    pillars.push({
+      mesh,
+      life: 0,
+      total: 0.55,
+      spin: 6,
+      sx: 1,
+      sy: 1,
+      sz: 1,
+      grow: 1.4,
+    });
+  }
+  let pillarIdx = 0;
+
+  // Vergil-Style Judgement Cut (次元一閃): 14 crisscrossing glowing 3D spatial slash rifts + void sphere!
+  const riftGeo = new T.PlaneGeometry(3.2, 0.068);
+  const jcGroup = new T.Group();
+  jcGroup.visible = false;
+  group.add(jcGroup);
+  const jcSphere = new T.Mesh(
+    new T.IcosahedronGeometry(1.18, 2),
+    new T.MeshBasicMaterial({
+      color: new T.Color(1.4, 3.6, 7.2),
+      wireframe: true,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+    }),
+  );
+  jcGroup.add(jcSphere);
+  for (let i = 0; i < 14; i++) {
+    const mesh = new T.Mesh(
+      riftGeo,
+      new T.MeshBasicMaterial({
+        map: markMap,
+        color: new T.Color(2.4, 6.2, 11.5),
+        transparent: true,
+        depthWrite: false,
+        side: T.DoubleSide,
+        blending: T.AdditiveBlending,
+      }),
+    );
+    mesh.visible = false;
+    jcGroup.add(mesh);
+    rifts.push({ mesh, dir: new V(), angle: 0, life: 0, total: 0.48, delay: 0 });
+  }
+  let jcLife = 0,
+    jcPhase = 0;
 
   // 24 Persistent Battle Scars on the arena deck (blade gouges + crimson sumi-ink blood splatters!)
   const decalGeo = new T.PlaneGeometry(1.35, 0.34);
@@ -331,7 +416,8 @@ export function effects(scene, actors, camera, rim) {
     was.fill(false);
     last.fill(0);
     punchDegrees = 0;
-    ink = dark = weight = flashLife = echoTimer = 0;
+    ink = dark = weight = flashLife = echoTimer = jcLife = jcPhase = 0;
+    jcGroup.visible = false;
     flashLight.intensity = 0;
     shade.style.opacity = 0;
     rim.intensity = 0.95;
@@ -342,7 +428,7 @@ export function effects(scene, actors, camera, rim) {
       iaiCue.visible =
       poiseCue.visible =
         false;
-    for (const p of [...pool, ...waves, ...arcs, ...decals]) {
+    for (const p of [...pool, ...waves, ...arcs, ...pillars, ...rifts, ...decals]) {
       p.mesh.visible = false;
       p.life = 0;
     }
@@ -379,6 +465,14 @@ export function effects(scene, actors, camera, rim) {
             dark ? 0.04 : 0.09 + Math.random() * 0.08,
             dark ? 0.06 : 0.1 + Math.random() * 0.08,
           );
+        } else if (palette === "fire") {
+          m.material.color.setRGB(6.2, 1.6 + Math.random() * 1.4, 0.25);
+        } else if (palette === "cyan") {
+          m.material.color.setRGB(0.8, 4.4 + Math.random() * 1.6, 6.4);
+        } else if (palette === "violet") {
+          m.material.color.setRGB(3.8 + Math.random() * 1.6, 1.3, 6.8);
+        } else if (palette === "ice") {
+          m.material.color.setRGB(2.4, 5.2 + Math.random() * 1.5, 8.6);
         } else if (palette === "steel") {
           // Razor cold white-silver steel glint sparks
           m.material.color.setRGB(
@@ -416,19 +510,80 @@ export function effects(scene, actors, camera, rim) {
     palette,
     scaleMax = 1.45,
     speed = 2.4,
+    dur = 0.28,
   ) {
     const a = arcs[arcIdx++ % arcs.length];
     a.mesh.visible = true;
     a.mesh.position.copy(pos);
     a.mesh.rotation.set(pitch, yaw, roll);
-    if (palette === "steel" || palette === "cyan")
-      a.mesh.material.color.setRGB(3.2, 3.6, 4.2);
-    else if (palette === "blood" || palette === "crimson")
-      a.mesh.material.color.setRGB(2.6, 0.32, 0.28);
-    else a.mesh.material.color.setRGB(3.6, 2.8, 1.6);
+    if (Array.isArray(palette))
+      a.mesh.material.color.setRGB(palette[0], palette[1], palette[2]);
+    else if (palette === "steel" || palette === "cyan")
+      a.mesh.material.color.setRGB(1.4, 4.2, 5.6);
+    else if (palette === "violet")
+      a.mesh.material.color.setRGB(3.8, 1.3, 6.6);
+    else if (palette === "fire" || palette === "crimson" || palette === "blood")
+      a.mesh.material.color.setRGB(5.4, 1.35, 0.28);
+    else a.mesh.material.color.setRGB(4.8, 3.4, 1.0);
     a.v.set(Math.sin(yaw) * speed, 0, Math.cos(yaw) * speed);
-    a.life = a.total = 0.27;
+    a.life = a.total = dur;
     a.max = scaleMax;
+  }
+
+  function spawnWave(pos, rot, rgb, max = 1.6, dur = 0.34, spinRate = 0, rise = 0) {
+    const w = waves.find((x) => x.life <= 0) || waves[0];
+    w.mesh.visible = true;
+    w.mesh.position.copy(pos);
+    w.mesh.rotation.set(rot[0], rot[1], rot[2]);
+    w.mesh.material.color.setRGB(rgb[0], rgb[1], rgb[2]);
+    w.life = w.total = dur;
+    w.max = max;
+    w.spinRate = spinRate;
+    w.rise = rise;
+  }
+
+  function spawnPillar(pos, rot, rgb, sx, sy, sz, dur = 0.56, spin = 7, grow = 1.35) {
+    const p = pillars[pillarIdx++ % pillars.length];
+    p.mesh.visible = true;
+    p.mesh.position.copy(pos);
+    p.mesh.rotation.set(rot[0], rot[1], rot[2]);
+    p.mesh.material.color.setRGB(rgb[0] * 0.52, rgb[1] * 0.42, rgb[2] * 0.48);
+    p.life = p.total = dur;
+    p.sx = sx;
+    p.sy = sy;
+    p.sz = sz;
+    p.spin = spin;
+    p.grow = grow;
+  }
+
+  function triggerJudgementCut(targetPos) {
+    jcGroup.visible = true;
+    jcGroup.position.set(targetPos.x, 1.15 + (targetPos.y || 0), targetPos.z);
+    jcLife = 0.72;
+    jcPhase = 0;
+    jcSphere.scale.setScalar(1.35);
+    jcSphere.material.opacity = 0.52;
+    rifts.forEach((r, i) => {
+      r.mesh.visible = true;
+      const a = (i * 2.399) % (Math.PI * 2);
+      const elev = ((i % 5) - 2) * 0.36;
+      r.mesh.position.set(
+        Math.cos(a) * 0.24,
+        Math.sin(elev) * 0.45,
+        Math.sin(a) * 0.24,
+      );
+      r.mesh.rotation.set(
+        (i * 0.87) % Math.PI,
+        (i * 1.31) % (Math.PI * 2),
+        (i * 0.64) % Math.PI,
+      );
+      r.dir
+        .set(Math.cos(a), Math.sin(elev), Math.sin(a))
+        .normalize();
+      r.mesh.scale.set(0.05, 1.3, 1);
+      r.life = r.total = 0.68;
+      r.delay = i * 0.012;
+    });
   }
 
   function triggerFlash(pos, colorHex, peak = 20, dur = 0.22) {
@@ -440,6 +595,158 @@ export function effects(scene, actors, camera, rim) {
   }
 
   function notify(kind, f, b) {
+    if (kind === "trickStep") {
+      // DMC Vergil Phantom Trick-Step Cancel: triple elemental ghost burst + radial spatial ring!
+      const hRGB = HERO_RGB[f.hero] || HERO_RGB[1];
+      ghost[f.renderIndex].show(0.42, 0.34);
+      const pos = new V(f.x, 0.95, f.z);
+      spawnWave(new V(f.x, 0.08, f.z), [-Math.PI / 2, 0, 0], hRGB, 1.65, 0.28, 8, 0.3);
+      burst("spark", pos, 18, f.hero === 2 ? "violet" : f.hero === 0 ? "fire" : "cyan", 1.35);
+      triggerFlash(pos, HERO_HEX[f.hero] || 0x64e8ff, 14, 0.14);
+      return;
+    }
+    if (kind === "launch") {
+      // Launcher uppercut skyward burst!
+      const hRGB = HERO_RGB[f.hero] || HERO_RGB[1];
+      const pos = new V(b.x, 0.45, b.z);
+      spawnWave(new V(b.x, 0.08, b.z), [-Math.PI / 2, 0, 0], hRGB, 2.1, 0.36, 9, 2.4);
+      spawnArc(new V(f.x, 1.05, f.z), f.yaw, 0.18, Math.PI * 0.5, hRGB, 2.1, 1.8, 0.34);
+      burst("spark", pos, 28, f.hero === 0 ? "fire" : f.hero === 2 ? "violet" : "cyan", 1.45);
+      burst("dust", new V(b.x, 0.06, b.z), 12, "steel", 1.5);
+      triggerFlash(pos, HERO_HEX[f.hero] || 0x80e8ff, 22, 0.22);
+      return;
+    }
+    if (kind === "airSlam") {
+      // Meteor ground-slam shockwave crater!
+      const pos = new V(f.x, 0.08, f.z);
+      spawnWave(pos, [-Math.PI / 2, 0, 0], [4.6, 2.8, 1.2], 2.75, 0.38, 4, 0);
+      burst("dust", pos, 20, "gold", 1.75);
+      burst("spark", pos, 22, "gold", 1.35);
+      triggerFlash(pos, 0xffaa44, 18, 0.18);
+      weight = Math.max(weight, 1.25);
+      elapsed = 0;
+      punchDegrees = 2.6;
+      decay = 0.26;
+      return;
+    }
+    if (kind === "ultimateStart") {
+      // Dramatic dark-stage spotlight ignition on Awakening Ultimate activation!
+      dark = 0.92;
+      ink = Math.max(ink, 0.26);
+      const hRGB = HERO_RGB[f.hero] || HERO_RGB[0];
+      const pos = new V(f.x, 1.15, f.z);
+      ghost[f.renderIndex].show(0.55, 0.38);
+      spawnWave(new V(f.x, 0.08, f.z), [-Math.PI / 2, 0, 0], hRGB, 2.9, 0.44, 10, 0.4);
+      spawnPillar(new V(f.x, 2.1, f.z), [0, 0, 0], hRGB, 0.85, 1.15, 0.85, 0.42, 12, 1.45);
+      burst("spark", pos, 34, ["fire", "cyan", "violet", "ice", "gold", "ice"][f.hero], 1.55);
+      triggerFlash(pos, HERO_HEX[f.hero] || 0xff9a38, 30, 0.38);
+      return;
+    }
+    if (kind === "judgementStart") {
+      // 無心 寂光・次元一閃: summon 14 glowing silver-blue crisscrossing spatial slash rifts around the target!
+      dark = 0.88;
+      triggerJudgementCut({ x: b.x, y: b.airY || 0, z: b.z });
+      triggerFlash(new V(b.x, 1.15, b.z), 0x76d6ff, 28, 0.36);
+      burst("spark", new V(f.x, 1.05, f.z), 24, "ice", 1.65);
+      return;
+    }
+    if (kind === "judgementShatter") {
+      // Spatial slash rifts explode in multi-hit dimensional glass/steel bursts!
+      jcPhase = 1;
+      const pos = new V(b.x, 1.15 + (b.airY || 0), b.z);
+      burst("spark", pos, 36, "ice", 1.75);
+      burst("spark", pos, 18, "blood", 1.05);
+      spawnWave(pos, [Math.random() * 2, Math.random() * 2, 0], HERO_RGB[5], 2.6, 0.32, 12, 0);
+      spawnArc(pos, Math.random() * 6.28, Math.random() * 2, Math.random() * 2, HERO_RGB[5], 2.4, 0.6, 0.3);
+      triggerFlash(pos, 0x9ceeff, 26, 0.22);
+      ink = Math.max(ink, 0.24);
+      weight = 1.38;
+      punchDegrees = 3.6;
+      decay = 0.28;
+      elapsed = 0;
+      return;
+    }
+    if (kind === "ultimateBurst") {
+      // 6 Explosive Anime Elemental Ultimate Detonations!
+      dark = 0.72;
+      ink = Math.max(ink, 0.3);
+      const h = f.hero;
+      const hRGB = HERO_RGB[h] || HERO_RGB[0];
+      const dirX = Math.sin(f.yaw),
+        dirZ = Math.cos(f.yaw);
+      const pos = new V(f.x + dirX * 1.15, 1.12, f.z + dirZ * 1.15);
+      ghost[f.renderIndex].show(0.55, 0.36);
+      triggerFlash(pos, HERO_HEX[h] || 0xff9a38, 36, 0.44);
+      weight = 1.65;
+      punchDegrees = 4.4;
+      decay = 0.38;
+      elapsed = 0;
+
+      if (h === 0) {
+        // 0 · 赤鬼 《紅蓮裂空》: Colossal crimson hellfire crescent + 4 rising magma pillars + glowing fissure!
+        spawnArc(pos, f.yaw, 0.14, Math.PI * 0.5, hRGB, 3.6, 4.2, 0.48);
+        spawnArc(pos, f.yaw, Math.PI * 0.48, 0, [6.2, 2.2, 0.3], 3.1, 3.4, 0.44);
+        for (let k = 0; k < 4; k++) {
+          const pPos = new V(
+            f.x + dirX * (1.1 + k * 0.85),
+            2.1,
+            f.z + dirZ * (1.1 + k * 0.85),
+          );
+          spawnPillar(pPos, [0, 0, 0], hRGB, 0.68 + k * 0.12, 1.25, 0.68 + k * 0.12, 0.64, 9, 1.55);
+        }
+        spawnWave(new V(pos.x, 0.06, pos.z), [-Math.PI / 2, 0, 0], hRGB, 3.8, 0.52, 5, 0);
+        burst("spark", pos, 62, "fire", 1.85);
+        burst("dust", new V(pos.x, 0.1, pos.z), 20, "fire", 1.75);
+      } else if (h === 1) {
+        // 1 · 雪月 《蒼藍燕返》: Azure Tempest tornado columns + triple crossed wind crescents!
+        for (let k = 0; k < 3; k++) {
+          spawnWave(
+            new V(pos.x, 0.25 + k * 0.68, pos.z),
+            [-Math.PI / 2 + 0.14 * (k - 1), 0, 0],
+            hRGB,
+            2.8 + k * 0.55,
+            0.54,
+            18,
+            2.4,
+          );
+        }
+        spawnPillar(new V(pos.x, 2.2, pos.z), [0, 0, 0], hRGB, 1.15, 1.3, 1.15, 0.58, 22, 1.65);
+        spawnArc(pos, f.yaw, Math.PI * 0.34, 0.55, hRGB, 3.2, 3.8, 0.44);
+        spawnArc(pos, f.yaw, Math.PI * 0.66, -0.55, [2.4, 5.4, 6.8], 3.2, 3.8, 0.44);
+        burst("spark", pos, 54, "cyan", 1.75);
+        burst("leaf", pos, 24, "cyan", 1.85);
+      } else if (h === 2) {
+        // 2 · 影鴉 《紫電十字閃》: Violet-white lightning X-explosion + thunder pillars + clones!
+        spawnArc(pos, f.yaw, Math.PI * 0.26, 0.72, hRGB, 3.3, 4.4, 0.42);
+        spawnArc(pos, f.yaw, Math.PI * 0.74, -0.72, [5.4, 3.2, 7.6], 3.3, 4.4, 0.42);
+        spawnPillar(new V(pos.x, 2.3, pos.z), [0.18, 0, 0.22], hRGB, 0.52, 1.4, 0.52, 0.46, 26, 1.8);
+        spawnPillar(new V(pos.x, 2.3, pos.z), [-0.18, 0, -0.22], [5.8, 4.2, 8.2], 0.42, 1.4, 0.42, 0.46, -26, 1.8);
+        spawnWave(pos, [0, f.yaw, 0], hRGB, 3.4, 0.42, 14, 0);
+        burst("spark", pos, 64, "violet", 2.05);
+      } else if (h === 3) {
+        // 3 · 白鶴 《銀龍穿雲》: Spiraling horizontal Silver Dragon laser-lance + triple sonic boom rings!
+        const beamPos = new V(f.x + dirX * 2.4, 1.18, f.z + dirZ * 2.4);
+        spawnPillar(beamPos, [Math.PI / 2, 0, -f.yaw], hRGB, 0.82, 1.35, 0.82, 0.56, 20, 1.45);
+        for (let k = 0; k < 3; k++) {
+          const rPos = new V(
+            f.x + dirX * (1.2 + k * 1.15),
+            1.18,
+            f.z + dirZ * (1.2 + k * 1.15),
+          );
+          spawnWave(rPos, [0, f.yaw, 0], [4.8, 5.6, 7.2], 1.65 + k * 0.55, 0.42, 14, 0);
+        }
+        burst("spark", beamPos, 56, "ice", 1.95);
+      } else if (h === 4) {
+        // 4 · 不動 《金剛斷岳》: Colossal 360° Golden Vajra Shockwave + shattering boulder debris!
+        spawnArc(new V(f.x, 1.05, f.z), f.yaw, Math.PI * 0.5, 0, hRGB, 3.9, 0.8, 0.52);
+        spawnWave(new V(f.x, 0.08, f.z), [-Math.PI / 2, 0, 0], hRGB, 4.4, 0.58, 12, 0);
+        spawnWave(new V(f.x, 0.16, f.z), [-Math.PI / 2, 0, 0], [6.2, 4.8, 1.6], 3.2, 0.46, -12, 0.6);
+        spawnPillar(new V(f.x, 2.0, f.z), [0, 0, 0], hRGB, 1.65, 1.0, 1.65, 0.5, 16, 1.7);
+        burst("spark", new V(f.x, 0.4, f.z), 58, "gold", 1.85);
+        burst("dust", new V(f.x, 0.1, f.z), 24, "gold", 1.9);
+      }
+      return;
+    }
     if (kind === "dodgeStart") {
       // Explosive surface dust/snow/water kick-off burst on dodge launch!
       const pos = new V(f.x, 0.06, f.z);
@@ -506,10 +813,37 @@ export function effects(scene, actors, camera, rim) {
       return;
     }
     if (kind === "swing") {
-      const finisher = f.style === "finisher" || f.style === "special";
-      const pos = new V(f.x, 1.05, f.z);
-      if (f.id && (finisher || f.style === "follow" || f.draw))
-        ghost[f.renderIndex].show(finisher || f.draw ? 0.36 : 0.22);
+      const finisher =
+        f.style === "finisher" ||
+        f.style === "special" ||
+        f.style === "spinSlash" ||
+        f.style === "launcher" ||
+        f.style === "airCut" ||
+        f.style === "ultimate";
+      const highRank = (f.styleRank || 0) >= 5;
+      const hRGB = HERO_RGB[f.hero] || HERO_RGB[1];
+      const pos = new V(f.x, 1.05 + (f.airY || 0), f.z);
+      if (f.id || finisher || highRank)
+        if (finisher || highRank || f.style === "follow" || f.draw)
+          ghost[f.renderIndex].show(finisher || f.draw ? 0.36 : 0.24, highRank ? 0.28 : 0.2);
+      if (f.style === "spinSlash") {
+        // 360° Elemental Hurricane Slash!
+        spawnArc(pos, f.yaw, Math.PI * 0.5, 0, hRGB, 2.55, 1.2, 0.36);
+        spawnWave(new V(f.x, 0.85, f.z), [-Math.PI / 2, 0, 0], hRGB, 2.35, 0.34, 18, 0.35);
+        burst("spark", pos, 24, ["fire", "cyan", "violet", "ice", "gold", "ice"][f.hero], 1.45);
+        triggerFlash(pos, HERO_HEX[f.hero], 18, 0.18);
+        return;
+      }
+      if (f.style === "airCut") {
+        // Aerial DMC Slash Crescent!
+        spawnArc(new V(f.x, 1.45, f.z), f.yaw, Math.PI * 0.32, 0.48, hRGB, 2.0, 2.8, 0.3);
+        burst("spark", new V(f.x, 1.45, f.z), 14, ["fire", "cyan", "violet", "ice", "gold", "ice"][f.hero], 1.25);
+        return;
+      }
+      if (highRank && !finisher) {
+        // S-Rank+ Style Bonus: blazing elemental slash wave on every combo hit!
+        spawnArc(pos, f.yaw, Math.PI * 0.46, 0.22, hRGB, 1.75, 2.8, 0.26);
+      }
       // Per-school & mixup wuxia Sword-Qi & wind bursts
       if (f.style === "bash") {
         // 破勢撞擊: heavy golden guard-crushing shock-cone + ground dust
@@ -577,7 +911,12 @@ export function effects(scene, actors, camera, rim) {
     if (parry || guardBreak || special || finisher)
       ink = Math.max(ink, parry || guardBreak || special ? 0.28 : 0.18);
     if (dodge) ghost[f.renderIndex].show(0.4);
-    const pos = dodge ? new V(f.origin.x, 0.1, f.origin.z) : f.impact.at;
+    const rawImpact = f.impact?.at;
+    const pos = dodge
+      ? new V(f.origin.x, 0.1, f.origin.z)
+      : rawImpact
+        ? new V(rawImpact.x, rawImpact.y, rawImpact.z)
+        : new V(b?.x ?? f.x, 1.1, b?.z ?? f.z);
     const isSteelContact = parry || clash || guardBreak || armorHit || guard;
     const palette = isSteelContact
       ? "gold"
@@ -913,8 +1252,52 @@ export function effects(scene, actors, camera, rim) {
       w.life -= dt;
       w.mesh.visible = w.life > 0;
       const k = sat(w.life / w.total);
-      w.mesh.material.opacity = k * k * 0.76;
-      w.mesh.scale.setScalar(0.05 + Math.sqrt(1 - k) * w.max);
+      w.mesh.material.opacity = k * k * 0.82;
+      w.mesh.scale.setScalar(0.08 + Math.sqrt(1 - k) * w.max);
+      if (w.spinRate) w.mesh.rotation.z += w.spinRate * dt;
+      if (w.rise) w.mesh.position.y += w.rise * dt;
+    }
+
+    for (const pl of pillars) {
+      if (pl.life <= 0) continue;
+      pl.life -= dt;
+      pl.mesh.visible = pl.life > 0;
+      const k = sat(pl.life / pl.total);
+      const grow = 0.45 + (1 - k) * pl.grow;
+      pl.mesh.scale.set(pl.sx * grow, pl.sy * (0.4 + 0.6 * Math.sin(Math.PI * Math.min(1, (1 - k) * 1.35))), pl.sz * grow);
+      pl.mesh.rotation.y += pl.spin * dt;
+      pl.mesh.material.opacity = k * k * 0.46;
+    }
+
+    if (jcLife > 0) {
+      jcLife -= dt;
+      jcGroup.visible = jcLife > 0;
+      const elapsedJc = 0.72 - jcLife;
+      jcSphere.rotation.y += dt * (jcPhase ? 14 : 5);
+      jcSphere.rotation.x += dt * 4;
+      jcSphere.scale.setScalar(jcPhase ? 1.1 + elapsedJc * 2.2 : 1.35 - elapsedJc * 1.4);
+      jcSphere.material.opacity = jcPhase
+        ? sat(jcLife / 0.36) * 0.65
+        : 0.48 + 0.2 * Math.sin(elapsedJc * 42);
+      for (const r of rifts) {
+        if (r.life <= 0) continue;
+        r.life -= dt;
+        const age = r.total - r.life - r.delay;
+        if (age < 0) continue;
+        r.mesh.visible = r.life > 0;
+        const k = sat(r.life / r.total);
+        if (!jcPhase) {
+          // Crisp anime snap-open of crisscrossing spatial slash lines, vibrating in stasis!
+          const open = sat(age / 0.055);
+          r.mesh.scale.set(0.15 + open * 1.15, 0.9 + 0.4 * Math.sin(age * 60), 1);
+          r.mesh.material.opacity = 0.95;
+        } else {
+          // Explosive dimensional shatter outward!
+          r.mesh.position.addScaledVector(r.dir, dt * 4.8);
+          r.mesh.scale.set(1.35 + (1 - k) * 0.8, 1.5 * k, 1);
+          r.mesh.material.opacity = k * k;
+        }
+      }
     }
 
     for (const a of arcs) {
@@ -1029,7 +1412,7 @@ export function effects(scene, actors, camera, rim) {
     leaves.instanceColor.needsUpdate = true;
   }
   return {
-    register: (a) => ghost.push(echoPool(scene, a, 3)),
+    register: (a) => ghost.push(echoPool(scene, a, 4)),
     reset,
     notify,
     step,

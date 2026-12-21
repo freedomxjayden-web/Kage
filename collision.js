@@ -10,7 +10,7 @@ const capsule = (a, b, r, part) => ({ a, b, r, part });
 export function sample(f, time) {
   const rig = rigs[f.hero ?? f.id],
     { root, sword, body, head, arms } = rig;
-  root.position.set(f.x, 0, f.z);
+  root.position.set(f.x, f.airY || 0, f.z);
   root.rotation.y = f.yaw;
   rig.pose(time, f);
   root.updateMatrixWorld(true);
@@ -132,11 +132,12 @@ export const active = (f) =>
   f.age <= closes(f);
 export const recovering = (f) => f.action === "attack" && f.age > closes(f);
 export const armor = (f) =>
-  f.hero === 0 &&
   f.action === "attack" &&
-  ["finisher", "sweep", "special"].includes(f.style) &&
-  f.age >= f.wind - 0.16 &&
-  f.age <= closes(f);
+  ((f.style === "ultimate" && f.age <= closes(f)) ||
+    (f.hero === 0 &&
+      ["finisher", "sweep", "special"].includes(f.style) &&
+      f.age >= f.wind - 0.16 &&
+      f.age <= closes(f)));
 export const phase = (f) =>
   f.action !== "attack"
     ? {
@@ -157,7 +158,11 @@ export function contact(att, def, prev, now, otherPrev, other) {
   const guarding =
     def.action === "block" && def.age <= def.w.guard && front(def, att);
   const hit = swept(now.edges, other.flesh, prev.edges, otherPrev.flesh);
-  if (guarding && (att.style !== "special" || def.age <= def.w.perfect)) {
+  if (
+    guarding &&
+    ((att.style !== "special" && att.style !== "ultimate") ||
+      def.age <= def.w.perfect)
+  ) {
     const steel = swept(now.edges, other.edges, prev.edges, otherPrev.edges);
     if (steel && (!hit || steel.t <= hit.t)) return steel;
   }

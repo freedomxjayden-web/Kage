@@ -212,6 +212,34 @@ const cuts = {
     -1.56,
     [66, 2, -64],
   ],
+  // DMC / Nioh stylish aerial & whirlwind signatures
+  launcher: [
+    [-0.39, 0.78, 0.34],
+    [0.03, 1.18, 0.86],
+    [0.24, 1.66, 0.44],
+    [-0.84, -0.42, -0.34],
+    [0.42, 0.88, 0.26],
+    2.62,
+    [-68, -6, 48],
+  ],
+  airCut: [
+    [-0.4, 1.48, 0.28],
+    [0.02, 1.18, 0.9],
+    [0.36, 0.88, 0.54],
+    [-0.78, 0.58, -0.34],
+    [0.82, -0.38, 0.46],
+    0.96,
+    [-72, -4, 58],
+  ],
+  spinSlash: [
+    [-0.44, 1.14, 0.26],
+    [0, 1.08, 0.9],
+    [0.44, 1.06, 0.52],
+    [-0.93, 0.14, -0.34],
+    [0.94, -0.1, 0.32],
+    1.54,
+    [-74, -4, 62],
+  ],
 };
 const sequence = [
   ["overhead", "reverse", "rising", "cleave"], // 0 赤鬼: 霸道重劈 → 反手巨掃 → 撩地上挑 → 破月裂空
@@ -221,7 +249,21 @@ const sequence = [
   ["halberdArc", "reverse", "sweep", "cleave"], // 4 不動: 山嵐大橫掃 → 迴風反斬 → 八方風 → 斷岳重劈
   ["draw", "iaiReverse", "rising", "draw"], // 5 無心: 居合一閃 → 反手一字橫斷 → 夢斷上挑 → 寂光一閃
 ];
+const ultSeq = [
+  "cleave",
+  "spinSlash",
+  "twinCross",
+  "spearHigh",
+  "halberdArc",
+  "draw",
+];
 export function keyPose(hero, style) {
+  if (style === "ultimate") {
+    const name = ultSeq[hero] || "cleave";
+    const [start, contact, finish, from, to, roll, yaw] = cuts[name];
+    const axial = name === "spearHigh";
+    return { name, start, contact, finish, from, to, roll, yaw, axial, rise: false };
+  }
   const n = ["cut", "follow", "finisher", "special"].indexOf(style);
   const name =
     hero === 3 && style === "retreat"
@@ -236,7 +278,11 @@ export function keyPose(hero, style) {
     name === "spear" ||
     name === "spearLow" ||
     name === "spearHigh";
-  const rise = name === "rising" || name === "dashCut" || name === "lowSweep";
+  const rise =
+    name === "rising" ||
+    name === "dashCut" ||
+    name === "lowSweep" ||
+    name === "launcher";
   return { name, start, contact, finish, from, to, roll, yaw, axial, rise };
 }
 // Dramatic wuxia C-coil at anticipation ("定勢") -> surging forward S-lunge on contact -> poised 殘心 counterbalance.

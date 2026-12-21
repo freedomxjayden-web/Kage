@@ -1,4 +1,12 @@
 // Frame selects the IK and stance family. Hero selects the weapon, moves and costume.
+const ultimates = [
+  "紅蓮裂空",
+  "蒼藍燕返",
+  "紫電十字閃",
+  "銀龍穿雲",
+  "金剛斷岳",
+  "寂光・次元一閃",
+];
 export const roster = [
   [
     0,
@@ -7,7 +15,7 @@ export const roster = [
     "重甲流",
     "破月",
     "霸王裂空",
-    "橫掃與終結斬出刀時有霸體，收招有破綻。",
+    "橫掃與終結斬出刀時有霸體，奧義引爆紅蓮火海裂地斬。",
     [5, 2, 2, 5],
   ],
   [
@@ -17,7 +25,7 @@ export const roster = [
     "疾風流",
     "燕返",
     "疾風三連",
-    "捉準對手收招，破綻斬傷害增加四分之一。",
+    "捉準收招破綻斬增傷；奧義捲起蒼藍暴風十字龍捲。",
     [3, 5, 5, 2],
   ],
   [
@@ -27,7 +35,7 @@ export const roster = [
     "夜羽流",
     "雙星",
     "飛羽亂舞",
-    "雙刃交替進攻。近身連擊加重架勢，繞背最快。",
+    "雙刃高速連擊破甲繞背；奧義化作紫電殘影十字爆裂。",
     [2, 5, 5, 2],
   ],
   [
@@ -37,7 +45,7 @@ export const roster = [
     "雲水流",
     "穿雲",
     "鶴唳",
-    "遠距離槍尖突刺最強。貼身宜用退斬拉開。",
+    "長槍中遠程突刺稱王；奧義轟出銀龍雷槍音爆光柱。",
     [4, 3, 2, 3],
   ],
   [
@@ -47,7 +55,7 @@ export const roster = [
     "山嵐流",
     "斷岳",
     "八方風",
-    "橫掃兩翼，命中或被擋都能重創架勢。",
+    "大範圍橫掃重創架勢；奧義旋斬砸地引爆金剛震波。",
     [4, 2, 3, 5],
   ],
   [
@@ -57,7 +65,7 @@ export const roster = [
     "寂光流",
     "一閃",
     "夢斷",
-    "靜立半秒蓄勢，下一次原地拔刀更快更重。",
+    "靜立蓄勢拔刀破防；奧義發動「次元一閃」碎裂十二重空間斬。",
     [4, 4, 4, 3],
   ],
 ].map(([frame, name, weapon, school, special, finisher, tip, stats], hero) => ({
@@ -67,6 +75,7 @@ export const roster = [
   school,
   special,
   finisher,
+  ultimate: ultimates[hero],
   tip,
   stats,
   hero,

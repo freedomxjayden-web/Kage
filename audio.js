@@ -611,6 +611,152 @@ export function createAudio() {
   }
   function playCombat(kind, f, b, pan = 0) {
     const heavy = !f.id;
+    if (kind === "trickStep") {
+      // Vergil Trick high-velocity spatial warp zip!
+      noiseBurst({
+        freqStart: 4200,
+        freqEnd: 520,
+        duration: 0.16,
+        volume: 0.34,
+        q: 2.2,
+        pan,
+        wet: 0.45,
+        attack: 0.003,
+        useWhite: true,
+      });
+      steelClang({
+        base: 2150,
+        duration: 0.18,
+        volume: 0.2,
+        bright: 1.5,
+        pan,
+        wet: 0.4,
+        heavy: false,
+      });
+      return;
+    }
+    if (kind === "launch") {
+      // Ascending blade uppercut whoosh + crystalline launch chime
+      noiseBurst({
+        freqStart: 420,
+        freqEnd: 3800,
+        duration: 0.24,
+        volume: 0.4,
+        q: 1.8,
+        pan,
+        wet: 0.42,
+        attack: 0.005,
+        useWhite: true,
+      });
+      taiko(92, 0.34, pan);
+      return;
+    }
+    if (kind === "airSlam") {
+      // Meteor ground-slam impact shockwave
+      taiko(44, 0.62, pan);
+      noiseBurst({
+        freqStart: 920,
+        freqEnd: 75,
+        duration: 0.34,
+        volume: 0.5,
+        q: 0.9,
+        pan,
+        wet: 0.48,
+        attack: 0.003,
+        useWhite: true,
+      });
+      return;
+    }
+    if (kind === "ultimateStart") {
+      // Dark-stage Awakening Ultimate ignition bass drop + anime aura surge
+      duckAmbience(0.85);
+      taiko(46, 0.64, pan);
+      noiseBurst({
+        freqStart: 180,
+        freqEnd: 2400,
+        duration: 0.38,
+        volume: 0.42,
+        q: 1.6,
+        pan,
+        wet: 0.65,
+        attack: 0.04,
+      });
+      kiai(heavy, pan, 0.22);
+      return;
+    }
+    if (kind === "judgementStart") {
+      // Vergil Judgement Cut: dead silence + razor metallic scabbard snap ("咔噠!") + dimensional tension hum
+      duckAmbience(0.75);
+      steelClang({
+        base: 2920,
+        duration: 0.32,
+        volume: 0.56,
+        bright: 1.85,
+        pan,
+        wet: 0.58,
+        heavy: false,
+      });
+      noiseBurst({
+        freqStart: 5400,
+        freqEnd: 1800,
+        duration: 0.24,
+        volume: 0.28,
+        q: 6.5,
+        pan,
+        wet: 0.72,
+        delay: 0.04,
+        useWhite: true,
+      });
+      return;
+    }
+    if (kind === "judgementShatter") {
+      // Explosive dimensional glass + triple tamahagane blade shatter!
+      taiko(52, 0.52, pan);
+      steelClang({
+        base: 1840 + Math.random() * 680,
+        duration: 0.78,
+        volume: 0.62,
+        bright: 1.85,
+        pan,
+        wet: 0.72,
+        heavy: false,
+      });
+      noiseBurst({
+        freqStart: 7200,
+        freqEnd: 950,
+        duration: 0.24,
+        volume: 0.48,
+        q: 1.4,
+        pan,
+        wet: 0.58,
+        attack: 0.002,
+        useWhite: true,
+      });
+      return;
+    }
+    if (kind === "ultimateBurst") {
+      // Hero-specific anime elemental detonation audio
+      const h = f.hero ?? 0;
+      taiko(40, 0.7, pan);
+      if (h === 0) {
+        // Hellfire magma roar
+        noiseBurst({ freqStart: 880, freqEnd: 95, duration: 0.68, volume: 0.62, q: 0.85, pan, wet: 0.68, attack: 0.008 });
+      } else if (h === 1) {
+        // Azure tempest cyclone howl
+        noiseBurst({ freqStart: 3600, freqEnd: 420, duration: 0.62, volume: 0.54, q: 2.2, pan, wet: 0.68, useWhite: true });
+      } else if (h === 2) {
+        // Violet lightning thunderbolt crack!
+        noiseBurst({ freqStart: 8400, freqEnd: 240, duration: 0.42, volume: 0.64, q: 1.2, pan, wet: 0.72, attack: 0.002, useWhite: true });
+        steelClang({ base: 2450, duration: 0.52, volume: 0.48, bright: 1.8, pan, wet: 0.65, heavy: false });
+      } else if (h === 3) {
+        // Silver dragon sonic boom lance!
+        noiseBurst({ freqStart: 4800, freqEnd: 320, duration: 0.5, volume: 0.58, q: 2.8, pan, wet: 0.64, attack: 0.003, useWhite: true });
+      } else if (h === 4) {
+        // Vajra mountain-splitting quake gong!
+        steelClang({ base: 310, duration: 1.4, volume: 0.62, bright: 1.25, pan, wet: 0.78, heavy: true });
+      }
+      return;
+    }
     if (kind === "guardUp") {
       // Crisp blade-lock snap + leather grip brace when raising guard
       steelClang({

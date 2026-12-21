@@ -92,9 +92,36 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
     hero === 5 && action === "idle" && !menu
       ? smooth(clamp((s.still || 0) / 0.48))
       : 0;
-  // Keep the supporting foot on the floor through the cutting plane.
-  const lift = 0,
+  // Unlock true DMC/Nioh aerial leaps & 360° whirlwind spins for stylish moves (keeping classic 11 moves grounded)
+  let lift = 0,
     spin = 0;
+  if (action === "attack") {
+    if (style === "spinSlash") {
+      spin = Math.PI * 2 * timeline.swing;
+      lift = Math.sin(PI * timeline.up) * 0.34;
+    } else if (style === "airCut") {
+      lift = Math.sin(PI * timeline.up) * 0.64;
+      spin = (s.chainStep % 2 ? 1 : -1) * 0.45 * timeline.swing;
+    } else if (style === "launcher") {
+      lift = Math.sin(PI * timeline.swing) * 0.24;
+    } else if (style === "ultimate") {
+      if (hero === 0) lift = Math.sin(PI * timeline.swing) * 0.56;
+      else if (hero === 1) {
+        spin = Math.PI * 2 * timeline.swing;
+        lift = Math.sin(PI * timeline.swing) * 0.4;
+      } else if (hero === 2) {
+        spin = Math.PI * 2 * timeline.swing;
+        lift = Math.sin(PI * timeline.swing) * 0.32;
+      } else if (hero === 3) {
+        lift = Math.sin(PI * timeline.swing) * 0.28;
+      } else if (hero === 4) {
+        spin = Math.PI * 2 * timeline.swing;
+        lift = Math.sin(PI * timeline.swing) * 0.38;
+      }
+      // hero === 5 (無心): ice-cold grounded Vergil Judgement Cut instant draw & sheath!
+    }
+  }
+  const juggled = action === "hurt" && (s.airY || 0) > 0.05 ? Math.min(1, s.airY) : 0;
   const key = keyPose(hero, style);
   const linePose = actionLine(timeline, key, hero, menu);
   const profile = profiles[hero];
@@ -134,6 +161,7 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
     recoil * 0.21 +
     ring * 0.042 -
     hurt * 0.42 * (s.recoilZ ?? 1) -
+    juggled * 0.48 -
     headHit * 0.2 -
     guardBroken * 0.26 +
     legHit * 0.15 +
@@ -168,6 +196,7 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
     sideVel * 0.125 -
     deflect * 0.12 * deflectDir -
     hurt * 0.22 +
+    juggled * 0.32 * sin(t * 10) +
     0.058 * stagger +
     ring * 0.03 +
     dead * 0.28;

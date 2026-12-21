@@ -20,7 +20,7 @@ import { installPanel, freezeTime, settings } from "./tuning.js";
 import { phases } from "./motion.js";
 import { stage, trail } from "./stage.js";
 import { startDrillAttack } from "./session.js";
-import { Duel, weapons, maxHP } from "./duel.js";
+import { Duel, weapons, maxHP, styleRanks } from "./duel.js";
 import * as T from "three";
 import { warrior } from "./models.js";
 import { landscape } from "./landscape.js";
@@ -61,6 +61,10 @@ const names = {
   special: "反擊",
   dashCut: "穿影閃斬",
   bash: "破勢撞擊",
+  launcher: "浮空上挑",
+  airCut: "空中連斬",
+  spinSlash: "旋風迴斬",
+  ultimate: "覺醒奧義",
 };
 let contract,
   tape,
@@ -441,6 +445,67 @@ function feedback(kind, f, b, damage) {
   }
   const pan = panOf(b || f);
   cameraRig.event(kind, f, b);
+  if (kind === "trickStep") {
+    if (isPlayer) message("瞬影取消！", 0.56);
+    optics.pulse(0.45, 0);
+    fx.notify(kind, f, b);
+    sfx.combat(kind, f, b, panOf(f));
+    return;
+  }
+  if (kind === "launch") {
+    message((isPlayer ? "" : isLocal() ? "二人・" : "對手・") + "浮空挑飛！", 0.72);
+    slow = Math.max(slow, 0.14);
+    optics.pulse(0.62, 0);
+    fx.notify(kind, f, b);
+    sfx.combat(kind, f, b, pan);
+    return;
+  }
+  if (kind === "airSlam") {
+    message("蒼穹墜擊！", 0.65);
+    optics.pulse(0.75, 0);
+    fx.notify(kind, f, b);
+    sfx.combat(kind, f, b, panOf(f));
+    return;
+  }
+  if (kind === "ultimateStart") {
+    message(
+      (isPlayer ? "【奧義】" : isLocal() ? "二人奧義・" : "對手奧義・") +
+        f.w.ultimate +
+        "！",
+      1.15,
+    );
+    slow = Math.max(slow, 0.28);
+    optics.pulse(0.95, 0);
+    fx.notify(kind, f, b);
+    sfx.combat(kind, f, b, panOf(f));
+    return;
+  }
+  if (kind === "ultimateBurst") {
+    stop = Math.max(stop, 0.11);
+    optics.pulse(1.15, 0.24);
+    fx.notify(kind, f, b);
+    sfx.combat(kind, f, b, pan);
+    return;
+  }
+  if (kind === "judgementStart") {
+    message("寂光 · 次元一閃！", 0.95);
+    slow = Math.max(slow, 0.34);
+    fx.notify(kind, f, b);
+    sfx.combat(kind, f, b, pan);
+    return;
+  }
+  if (kind === "judgementShatter") {
+    stop = Math.max(stop, 0.085);
+    optics.pulse(0.95, !b.hp ? 0.92 : 0.28);
+    if (!b.hp) slow = Math.max(slow, 0.68);
+    message(
+      "次元碎裂 −" + damage + (f.combo >= 2 ? `  ${f.combo} 連擊！` : ""),
+      0.72,
+    );
+    fx.notify(kind, f, b);
+    sfx.combat(kind, f, b, pan);
+    return;
+  }
   if (kind === "guardUp" || kind === "dodgeStart") {
     fx.notify(kind, f, b);
     sfx.combat(kind, f, b, panOf(f));
@@ -561,6 +626,10 @@ function feedback(kind, f, b, damage) {
       thrust: "突刺",
       dashCut: "穿影閃斬",
       bash: "破勢撞擊",
+      launcher: "浮空挑飛",
+      airCut: "空中連斬",
+      spinSlash: "旋風迴斬",
+      ultimate: f.w.ultimate,
     };
     const tag = f.meikyo
       ? " · 明鏡止水"
@@ -651,12 +720,14 @@ function pollPad() {
   padAxes = [0, 1].map((i) =>
     Math.abs(gamepad.axes[i]) > 0.22 ? gamepad.axes[i] : 0,
   );
-  for (const [i, b] of [4, 1, 0, 9].entries()) {
+  for (const [i, b] of [4, 1, 0, 9, 3].entries()) {
     const pressed = gamepad.buttons[b]?.pressed;
     if (pressed && !padButtons[i]) {
       if (i === 3 && playhead < 0 && !duel.ended) {
         if (paused) closePanel();
         else panel("pause");
+      } else if (i === 4) {
+        triggerUltimate();
       } else if (i < 3) {
         action(buttons[i]);
         buttons[i].classList.remove("pressed");
@@ -686,6 +757,29 @@ function action(b) {
     if (state === "buffered")
       setTimeout(() => b.classList.remove("buffered"), 200);
   }
+}
+function triggerUltimate(target = duel?.p) {
+  if (locked() || !target) return;
+  const dirs = target === duel.p ? move() : move2();
+  if (stop > 0) {
+    if (target === duel.p) pending = ["ultimate", ...dirs];
+    else pending2 = ["ultimate", ...dirs, target];
+  } else {
+    duel.input("ultimate", ...dirs, target);
+  }
+}
+const ultBtn = $("ultBtn");
+if (ultBtn) {
+  ultBtn.onpointerdown = (e) => {
+    e.preventDefault();
+    ultBtn.classList.add("pressed");
+    triggerUltimate(duel?.p);
+  };
+  ultBtn.onpointerup = ultBtn.onpointercancel = () =>
+    ultBtn.classList.remove("pressed");
+  ultBtn.onclick = (e) => {
+    if (e.detail === 0) triggerUltimate(duel?.p);
+  };
 }
 for (let b of buttons) {
   b.onpointerdown = (e) => {
@@ -809,7 +903,14 @@ window.onkeydown = (e) => {
     document.body.classList.add("clean");
     action(buttons[prefs.keys.indexOf(e.code)]);
   }
+  if (e.code === "KeyR" || e.code === "KeyU") {
+    document.body.classList.add("clean");
+    triggerUltimate(duel?.p);
+  }
   const alt = e.code.replace("Numpad", "Digit");
+  if (isLocal() && alt === "Digit4" && !locked()) {
+    triggerUltimate(duel?.e);
+  }
   if (isLocal() && mapping2.includes(alt) && !locked()) {
     const cmd = [
       buttons[mapping2.indexOf(alt)].dataset.act,
@@ -888,6 +989,8 @@ function swap(home) {
   $("options").hidden = !home;
   $("lesson").textContent = "";
   $("chain").textContent = "";
+  const sr = $("styleRank");
+  if (sr) sr.hidden = true;
   poseTime = 0;
   trails.forEach((t) => t(null));
   $("sky").hidden = $("dust").hidden = !home;
@@ -992,6 +1095,12 @@ function hud(game = duel) {
       poise.firstElementChild.style.width = Math.min(100, f.posture) + "%";
       poise.classList.toggle("danger", f.posture >= 70);
     }
+    const kiBar = bar.querySelector(".ki");
+    if (kiBar) {
+      const kPct = Math.min(100, Math.max(0, f.ki || 0));
+      kiBar.firstElementChild.style.width = kPct + "%";
+      kiBar.classList.toggle("ready", kPct >= 100);
+    }
     const seals = bar.querySelectorAll(".seals i");
     seals.forEach((s, k) =>
       s.classList.toggle("won", k < (game.wins || wins)[i]),
@@ -1048,17 +1157,65 @@ function hud(game = duel) {
   buttons[2].classList.toggle("power", game.p.power > 0);
   buttons[2].querySelector("span").textContent =
     game.p.power > 0 ? game.p.w.special : "斬擊";
+  if (ultBtn) {
+    const readyUlt = (game.p.ki || 0) >= 100;
+    ultBtn.classList.toggle("ready", readyUlt);
+    ultBtn.querySelector("span").textContent = readyUlt
+      ? game.p.w.ultimate.slice(0, 2)
+      : Math.floor(game.p.ki || 0) + "%";
+  }
+  // DMC Live Calligraphy Style Rank Panel (D -> SSS)
+  const srEl = $("styleRank");
+  if (srEl) {
+    const rk = game.p.styleRank || 0;
+    srEl.hidden = rk === 0;
+    if (rk > 0) {
+      const infoRank = styleRanks[rk] || styleRanks[1];
+      const prevRank = srEl.dataset.rank;
+      const prevCombo = srEl.dataset.combo;
+      srEl.style.setProperty("--rank-color", infoRank.color);
+      $("styleLetter").textContent = infoRank.rank;
+      $("styleTitle").textContent = infoRank.title;
+      $("styleHits").textContent =
+        (game.p.combo > 1 ? game.p.combo + " HIT · " : "") +
+        Math.round(game.p.styleScore || 0) +
+        " PT";
+      const curMin = infoRank.min;
+      const nextMin = styleRanks[rk + 1]?.min ?? 240;
+      const pct = Math.min(
+        100,
+        Math.max(4, (((game.p.styleScore || 0) - curMin) / (nextMin - curMin)) * 100),
+      );
+      $("styleFill").style.width = pct + "%";
+      if (prevRank !== String(rk) || prevCombo !== String(game.p.combo)) {
+        srEl.dataset.rank = String(rk);
+        srEl.dataset.combo = String(game.p.combo);
+        srEl.classList.remove("pop");
+        void srEl.offsetWidth;
+        srEl.classList.add("pop");
+      }
+    }
+  }
   if (info <= 0) $("feedback").textContent = "";
   const f = game.p;
-  $("chain").textContent = f.chainStep
-    ? "第" + (f.chainStep + 1) + "段變勢：斬連擊 · 前刺 · 側掃 · 後退"
-    : f.action === "attack" && f.style === "finisher"
-      ? "終結斬"
-      : f.action === "attack" && f.style === "bash"
-        ? "破勢撞擊"
-        : f.action === "attack" && f.style === "dashCut"
-          ? "穿影閃斬"
-          : "";
+  $("chain").textContent =
+    (f.ki || 0) >= 100
+      ? "【劍意已滿】按 R / U 發動奧義 · " + f.w.ultimate
+      : f.chainStep
+        ? "第" +
+          (f.chainStep + 1) +
+          "段：斬連擊 · 後＋斬浮空 · 側＋斬360°旋斬 · 命中按閃瞬影取消"
+        : f.action === "attack" && f.style === "launcher"
+          ? "浮空挑飛 · 連按斬擊空中追斬！"
+          : f.action === "attack" && f.style === "spinSlash"
+            ? "360° 旋風迴斬"
+            : f.action === "attack" && f.style === "finisher"
+              ? "終結斬"
+              : f.action === "attack" && f.style === "bash"
+                ? "破勢撞擊"
+                : f.action === "attack" && f.style === "dashCut"
+                  ? "穿影閃斬"
+                  : "";
   $("lesson").textContent = isTraining()
     ? coach || contract.hint
     : config.mode === 2
@@ -1183,7 +1340,7 @@ function posePlayers(stepped, game = duel) {
     const actor = cast[f.renderIndex];
     if (playhead < 0) fx.beforePose(f, stepped);
     actor.root.visible = true;
-    actor.root.position.set(f.x,0,f.z);
+    actor.root.position.set(f.x, f.airY || 0, f.z);
     actor.root.rotation.y = f.yaw;
     actor.pose(
       poseTime,
@@ -1200,11 +1357,12 @@ function posePlayers(stepped, game = duel) {
 
 function guide() {
   const [l, k, j] = prefs.keys.map((x) => x.slice(-1));
-  return `<p><b>間合與基礎斬擊 ${j}</b>　WASD／搖桿移動。原地三連斬、前＋${j} 突刺、後＋${j} 退斬、上下＋${j} 橫掃；連段中途推任意方向＋${j} 可自由變勢分支。</p>
- <p><b>五大武俠變招（方向 × 三鍵）</b>　① <b>虛實變招</b>：起手前段轉方向再按 ${j}，中途改道加速出刀；② <b>破勢撞擊</b>：起手前段按 前＋${l}（或格擋中按 前＋${j}），直接撞碎龜縮防禦（重創 48 點架勢）；③ <b>穿影閃斬</b>：閃避中後段按 ${j}，前／側閃接高速突襲斬、後閃接回馬削；④ <b>收刀見切</b>：起手前段按 ${l} 假動作轉守；⑤ <b>卸力滑步</b>：格擋中按方向＋${k} 即刻側滑脫身。</p>
+  return `<p><b>基礎斬擊與 4 段花式連招（${j}）</b>　WASD／搖桿移動。連按 ${j} 可打出四段斬擊（第 4 段 360° 旋風迴斬）；連段中按 <b>後＋${j}</b> 可打出「浮空挑飛」，目標滯空時連按 ${j} 追打「空中連斬」並砸落地面；連段中按 <b>上下＋${j}</b> 可隨時轉出 360° 旋風斬。</p>
+ <p><b>瞬影取消與五大武俠變招</b>　① <b>瞬影取消</b>：命中對手瞬間按 ${k}，零硬直化作殘影閃現至敵人側背續接連招；② <b>虛實變招</b>：起手前段轉方向再按 ${j}；③ <b>破勢撞擊</b>：起手前段按 前＋${l}（或格擋中 前＋${j}）重創 48 架勢；④ <b>穿影閃斬</b>：閃避後段按 ${j} 突襲；⑤ <b>卸力滑步</b>：格擋中按方向＋${k}。</p>
+ <p><b>劍意奧義（R / U）與書法評級（D → SSS）</b>　連擊、見切、瞬影取消都會累積劍意條並提升右側劍豪評級（S 級起刀光屬性爆發＋加速回氣）。劍意滿 100% 時隨時按 <b>R</b>（或 <b>U</b>／奧義鍵）釋放流派全屏覺醒奧義（無心可發動 12 重空間斬「次元一閃」）。</p>
  <p><b>格擋 ${l} ／ 閃避 ${k}</b>　刀柄金光後、命中前約 0.13 秒防守觸發完美見切，1.85 秒內再斬發動門派必殺。架勢條滿 100 即破防硬直。</p>
- <p><b>流派</b>　${roster[selected].tip} 赤鬼橫掃、終結及特殊技出刀有霸體，特殊反擊可穿透。</p>
- <p><b>本地雙人</b>　一人 WASD 配合 ${j}／${k}／${l}，二人方向鍵配合 1／2／3。手掣一人用左搖桿、A 斬擊、B 閃避、LB 格擋。Esc 暫停，F2 調校。</p>`;
+ <p><b>流派</b>　${roster[selected].tip}</p>
+ <p><b>本地雙人</b>　一人 WASD 配合 ${j}／${k}／${l}／R，二人方向鍵配合 1／2／3／4。手掣一人用左搖桿、A 斬擊、B 閃避、LB 格擋、Y 奧義。Esc 暫停，F2 調校。</p>`;
 }
 function pauseText() {
   return (
@@ -1334,6 +1492,7 @@ function teach() {
   if (k === 3) {
     e.hp = maxHP;
     p.hp = maxHP;
+    p.ki = 100;
     return;
   }
   if (!e.attacks && duel.time > 0.65 && e.action === "idle") {

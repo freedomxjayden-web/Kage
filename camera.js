@@ -23,8 +23,8 @@ export function director(camera) {
   ).matches;
   function reset(standoff = false) {
     axis = 0;
-    centre.set(0, 1, 0);
-    distance = 6;
+    centre.set(0, 1.06, 0);
+    distance = 4.6;
     side = 1;
     roll = closer = shoulder = shot = turn = tension = killOrbit = 0;
     intro = standoff && !reduced && !settings.steady ? 1 : 0;
@@ -35,21 +35,40 @@ export function director(camera) {
       roll =
         (f.slot ? 1 : -1) *
         (kind === "guard"
-          ? 0.012
+          ? 0.014
           : kind === "guardBreak"
-            ? 0.062
+            ? 0.068
             : kind === "parry"
-              ? 0.044
-              : 0.036);
+              ? 0.048
+              : 0.04);
       if (kind !== "guard")
         closer = Math.max(
           closer,
-          kind === "guardBreak" ? 0.115 : kind === "parry" ? 0.085 : 0.072,
+          kind === "guardBreak" ? 0.12 : kind === "parry" ? 0.09 : 0.075,
         );
     }
-    if (kind === "hit" && f.style === "finisher") {
-      roll = (f.slot ? 1 : -1) * 0.036;
-      closer = Math.max(closer, 0.068);
+    if (kind === "trickStep") {
+      roll = (f.slot ? 1 : -1) * 0.056;
+      turn += (f.slot ? -1 : 1) * 0.24;
+      closer = Math.max(closer, 0.07);
+    }
+    if (kind === "launch") {
+      roll = (f.slot ? -1 : 1) * 0.045;
+      closer = Math.max(closer, 0.082);
+    }
+    if (kind === "ultimateStart" || kind === "judgementStart") {
+      shot = 0.85;
+      actor = (f.slot ? -1 : 1) * side;
+      roll = (f.slot ? 1 : -1) * 0.088;
+      closer = Math.max(closer, 0.145);
+    }
+    if (kind === "ultimateBurst" || kind === "judgementShatter") {
+      roll = (f.slot ? -1 : 1) * 0.064;
+      closer = Math.min(closer, 0.03);
+    }
+    if (kind === "hit" && (f.style === "finisher" || f.style === "spinSlash")) {
+      roll = (f.slot ? 1 : -1) * 0.042;
+      closer = Math.max(closer, 0.074);
     }
     if (kind === "release" || (kind === "hit" && !b.hp)) {
       shot = kind === "release" ? 0.62 : 1.15;
@@ -112,31 +131,34 @@ export function director(camera) {
       relative = line - angle;
     const lateral = gap * Math.abs(Math.cos(relative)),
       depth = gap * Math.abs(Math.sin(relative));
+    const airMax = Math.max(p.airY || 0, e.airY || 0);
     const tilt =
-      0.068 -
+      0.048 -
       (reduced || settings.steady
         ? 0
-        : 0.024 * tension + 0.038 * introEase + (killOrbit > 0 ? 0.028 : 0)) +
-      0.036 * Math.abs(shoulder) +
-      0.034 * turn;
+        : 0.022 * tension + 0.036 * introEase + airMax * 0.045 + (killOrbit > 0 ? 0.026 : 0)) +
+      0.032 * Math.abs(shoulder) +
+      0.03 * turn;
     const fov = ar < 1 ? 41 : 35;
     const tan = Math.tan((fov * Math.PI) / 360);
+    // ~26% tighter heroic cinema close-up framing (showcases ink outlines, armor & blades while keeping [0,1.99] inside NDC!)
     const fit =
-      (lateral + (ar < 1 ? 2.15 : 1.68)) / (2 * tan * ar) + depth * 0.48;
+      (lateral + (ar < 1 ? 1.78 : 1.24)) / (2 * tan * ar) + depth * 0.44;
     const target = Math.max(
       fit,
-      (3.76 - 0.7 * Math.abs(shoulder)) / (2 * tan) + depth * 0.39,
+      (2.92 - 0.34 * Math.abs(shoulder) + airMax * 0.85) / (2 * tan) + depth * 0.36,
     );
-    distance += (target - distance) * ease(target > distance ? 10 : 4.8, dt);
+    distance += (target - distance) * ease(target > distance ? 10 : 5.2, dt);
     const radius = Math.max(
       distance,
       fit * 0.94,
-      3.05 / (2 * tan) + depth * 0.31,
+      (2.68 + airMax * 0.72) / (2 * tan) + depth * 0.3,
     );
     const k = ease(13, dt);
     centre.x += ((p.x + e.x) / 2 - centre.x) * k;
     centre.z += ((p.z + e.z) / 2 - centre.z) * k;
-    centre.y = 1.16 + Math.abs(shoulder) * 0.14;
+    centre.y +=
+      (1.06 + airMax * 0.46 + Math.abs(shoulder) * 0.1 - centre.y) * k;
     const aim = centre.clone();
     aim.x += pulse.x * Math.cos(angle);
     aim.z += pulse.x * Math.sin(angle);

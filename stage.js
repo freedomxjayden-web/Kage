@@ -387,6 +387,17 @@ export function trail(scene, actor) {
     [0x151e1a, 0x5c5338, 0xf4eee0, 0xb8a072], // 4 不動: antique bronze-ink & steel
     [0x101318, 0x9aa8bc, 0xffffff, 0xd8e2ee], // 5 無心: pure moonlight steel flash
   ];
+  // Blazing anime elemental trail tints unlocked on S-Rank+, Launchers, Spin Slashes & Ultimates!
+  const elementalTints = [
+    new T.Color(2.4, 0.55, 0.18), // 0 赤鬼: Crimson Hellfire
+    new T.Color(0.45, 2.0, 2.7), // 1 雪月: Azure Tempest
+    new T.Color(1.75, 0.65, 2.9), // 2 影鴉: Violet Lightning
+    new T.Color(1.5, 2.1, 2.6), // 3 白鶴: Silver Dragon
+    new T.Color(2.5, 1.75, 0.35), // 4 不動: Golden Vajra
+    new T.Color(0.75, 1.95, 3.1), // 5 無心: Vergil Judgement Blue
+  ];
+  const elemTint = elementalTints[actor.hero] || elementalTints[0];
+  const neutralTint = new T.Color(1, 1, 1);
   const gradient = (
     heroPalettes[actor.hero] || heroPalettes[heavy ? 0 : 1]
   ).map((c) => new T.Color(c).multiplyScalar(heavy ? 1.35 : 1.5));
@@ -454,7 +465,16 @@ export function trail(scene, actor) {
       speedSmoothed = 0;
       return;
     }
-    const special = f.style === "special" || f.style === "finisher" || f.draw;
+    const stylish =
+      f.style === "ultimate" ||
+      f.style === "spinSlash" ||
+      f.style === "launcher" ||
+      f.style === "airCut" ||
+      (f.styleRank || 0) >= 5;
+    const special =
+      stylish || f.style === "special" || f.style === "finisher" || f.draw;
+    m.color.copy(stylish ? elemTint : neutralTint);
+    m.blending = stylish || !heavy ? T.AdditiveBlending : T.NormalBlending;
     const peak = f.age >= arc.start && f.age <= arc.end ? 1.32 : 0.92;
     const duration = arc.duration * 0.5 + 0.115;
     if (mesh.visible && f.age - lastSample < (heavy ? 0.011 : 0.008)) return;
