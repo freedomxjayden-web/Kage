@@ -270,9 +270,9 @@ export function stage(scene, dome) {
     boards.bumpMap = tex;
     boards.needsUpdate = true;
     boards.color.setHex(
-      [0xc9bcb9, 0x9eb8c0, 0xdfe9f2, 0xb2aac2, 0xd4a47e, 0xa87c72][id],
+      [0xc9bcb9, 0x9eb8c0, 0x939fac, 0x918fa4, 0xd4a47e, 0xa87c72][id],
     );
-    boards.roughness = id === 1 ? 0.16 : id === 3 ? 0.68 : id === 2 ? 0.74 : 0.84;
+    boards.roughness = id === 1 ? 0.16 : id === 3 ? 0.88 : id === 2 ? 1.0 : 0.84;
     boards.metalness = id === 1 ? 0.18 : id === 3 ? 0.08 : 0.04;
     wood.color.setHex(
       [0x912d20, 0x233837, 0x514650, 0x2a1a26, 0x8c230b, 0x48211b][id],
@@ -284,8 +284,8 @@ export function stage(scene, dome) {
       ...([
         [4, 1.45, 0.36],
         [0.9, 3.2, 2.8],
-        [2.4, 3.0, 4.2],
-        [1.8, 2.2, 4.4],
+        [.9,.94,1.05],
+        [.71,.92,1.26],
         [4.2, 1.6, 0.42],
         [5.2, 1.2, 0.22],
       ][id] || [4, 1.45, 0.36]),
@@ -378,14 +378,14 @@ export function stage(scene, dome) {
 // Store real sword positions to trace the cutting edge, even when time slows.
 export function trail(scene, actor) {
   const heavy = actor.id === 0;
-  // Cold forged-steel samurai blade trails (restrained silver-white edge + sumi-ink smoke, NO arcade neon!)
+  // Ukiyo-e Sumi-e calligraphy blade palettes: deep sumi ink body + vermilion/gold/frost razor edge!
   const heroPalettes = [
-    [0x1a0c0e, 0x7e1e1a, 0xf2ece4, 0xc97654], // 0 赤鬼: dark iron-blood & cold steel
-    [0x141c26, 0x628096, 0xf6fbff, 0xc2d8e8], // 1 雪月: frost steel & pale mist
-    [0x12101a, 0x3b3452, 0xe8e6f2, 0x8e86a8], // 2 影鴉: shadow ink & silver steel
-    [0x1c2430, 0x768fa6, 0xf8fbff, 0xcfdce8], // 3 白鶴: cold silver & crane mist
-    [0x151e1a, 0x5c5338, 0xf4eee0, 0xb8a072], // 4 不動: antique bronze-ink & steel
-    [0x101318, 0x9aa8bc, 0xffffff, 0xd8e2ee], // 5 無心: pure moonlight steel flash
+    [0x090709, 0x160b0c, 0xff5a28, 0xffd27a], // 0 赤鬼: deep sumi ink + vermilion-gold edge
+    [0x0a111a, 0x1a2c3d, 0xf2fbff, 0x9bd2f5], // 1 雪月: indigo sumi + frost-white edge
+    [0x090712, 0x1d1430, 0xd8a8ff, 0xf0e4ff], // 2 影鴉: void ink + violet-silver edge
+    [0x0d141d, 0x26384a, 0xffffff, 0xc8e4f8], // 3 白鶴: misty ink + silver crane edge
+    [0x0c0b09, 0x241d12, 0xffcf5e, 0xfff0c2], // 4 不動: temple ink + gold-leaf edge
+    [0x07090f, 0x142033, 0xffffff, 0x8cd8ff], // 5 無心: midnight ink + judgement ice-white edge
   ];
   // Blazing anime elemental trail tints unlocked on S-Rank+, Launchers, Spin Slashes & Ultimates!
   const elementalTints = [
@@ -402,7 +402,7 @@ export function trail(scene, actor) {
     heroPalettes[actor.hero] || heroPalettes[heavy ? 0 : 1]
   ).map((c) => new T.Color(c).multiplyScalar(heavy ? 1.35 : 1.5));
   let lastSample = -1;
-  const N = 12,
+  const N = 9,
     subdivisions = 4,
     rows = (N - 1) * subdivisions + 1,
     cols = 4;
@@ -421,15 +421,19 @@ export function trail(scene, actor) {
       if (row < rows - 1 && column < cols - 1)
         indices.push(i, i + 1, i + cols, i + cols, i + 1, i + cols + 1);
       const fade = (1 - row / rows) ** 1.65;
-      // Subtle calligraphy feibai (飛白) dry-brush break along the trailing ink body while keeping razor steel leading edge
+      // Dramatic calligraphy feibai (飛白) dry-brush bristle breaks along the sumi-ink trail body!
       const feibai =
-        column === 1 ? 0.72 + 0.28 * Math.sin(row * 1.15) : 1;
+        column === 1
+          ? 0.56 + 0.44 * Math.abs(Math.sin(row * 1.35 + 0.4))
+          : column === 2
+            ? 0.88 + 0.12 * Math.cos(row * 0.9)
+            : 1;
       const rgb = gradient[column];
       colors.push(
         rgb.r,
         rgb.g,
         rgb.b,
-        fade * [0, (heavy ? 0.46 : 0.32) * feibai, 1, 0.02][column],
+        fade * [0, (heavy ? 0.86 : 0.72) * feibai, 1.0, 0.24][column],
       );
     }
   }
@@ -442,7 +446,7 @@ export function trail(scene, actor) {
     transparent: true,
     side: T.DoubleSide,
     depthWrite: false,
-    blending: heavy ? T.NormalBlending : T.AdditiveBlending,
+    blending: T.NormalBlending,
   });
   const mesh = new T.Mesh(g, m);
   scene.add(mesh);
@@ -465,16 +469,11 @@ export function trail(scene, actor) {
       speedSmoothed = 0;
       return;
     }
-    const stylish =
-      f.style === "ultimate" ||
-      f.style === "spinSlash" ||
-      f.style === "launcher" ||
-      f.style === "airCut" ||
-      (f.styleRank || 0) >= 5;
+    const stylish = f.style === "ultimate";
     const special =
       stylish || f.style === "special" || f.style === "finisher" || f.draw;
     m.color.copy(stylish ? elemTint : neutralTint);
-    m.blending = stylish || !heavy ? T.AdditiveBlending : T.NormalBlending;
+    m.blending = stylish ? T.AdditiveBlending : T.NormalBlending;
     const peak = f.age >= arc.start && f.age <= arc.end ? 1.32 : 0.92;
     const duration = arc.duration * 0.5 + 0.115;
     if (mesh.visible && f.age - lastSample < (heavy ? 0.011 : 0.008)) return;

@@ -23,9 +23,13 @@ try {
     const url = process.env.URL || new URL("刃影.html", import.meta.url).href;
     await p.goto(url);
     await p.evaluate((id) => {
+      // Duel captures this function synchronously. Restore random before
+      // async GLB loading so the renderer can still allocate unique IDs.
+      const random = Math.random;
       Math.random = () => 0.41;
       if (id) document.querySelector("#wind").click();
       document.querySelector("#fight").click();
+      Math.random = random;
     }, id);
     const step = (ms) => p.evaluate((ms) => advance(ms), ms);
     const pic = (name) =>
@@ -71,9 +75,11 @@ try {
       // After a side switch the right key must now move away from the opponent.
       await p.keyboard.up("d");
       await p.keyboard.down("d");
-      for (let i = 0; i < 4; i++) await step(40);
+      // Allow for acceleration into the slower backpedal after landing.
+      for (let i = 0; i < 7; i++) await step(40);
       await p.keyboard.up("d");
-      assert.ok((await gap()) > startGap + 0.24);
+      const endGap = await gap();
+      assert.ok(endGap > startGap + 0.24, `Retreat ${startGap} -> ${endGap}`);
       console.log("Verified side switch and inverted radial control", pos);
       await p.close();
       continue;
@@ -100,7 +106,11 @@ try {
     await p.keyboard.press(id ? "k" : "l");
     for (let j = 0; j < 24; j++) {
       await step(10);
-      if ((await p.locator("#feedback").innerText()).includes("完美")) break;
+      if (
+        (await p.locator("#feedback").innerText()) ===
+        (id ? "極限閃避！" : "見切！")
+      )
+        break;
     }
     await pic("perfect");
     await p.keyboard.press("F2");
@@ -109,10 +119,10 @@ try {
     await p.keyboard.press("F2");
     assert.equal(
       await p.locator("#feedback").innerText(),
-      id ? "完美閃避" : "完美格擋",
+      id ? "極限閃避！" : "見切！",
     );
     assert.equal(
-      await p.locator("#pad span").innerText(),
+      await p.locator("#pad [data-act=attack] span").innerText(),
       id ? "燕返" : "破月",
     );
     // Press during the perfect stop. It must execute once after hitstop or dodge recovery.
@@ -132,7 +142,10 @@ try {
       await p.locator("#feedback").innerText(),
       id ? /燕返/ : /破月/,
     );
-    assert.equal(await p.locator("#pad span").innerText(), "斬擊");
+    assert.equal(
+      await p.locator("#pad [data-act=attack] span").innerText(),
+      "斬擊",
+    );
     console.log("Verified", await p.locator("#feedback").innerText());
     await p.close();
   }

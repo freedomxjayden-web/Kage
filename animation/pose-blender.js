@@ -14,7 +14,11 @@ export function blend(pose, old, s) {
   pose.blade.lerp(old.blade, mix);
   pose.blade.z += separation * mix * (1 - mix) * 1.62;
   for (const key in pose) {
-    if (typeof pose[key] === "number")
-      pose[key] += (old[key] - pose[key]) * mix;
+    if (typeof pose[key] !== "number") continue;
+    const delta = old[key] - pose[key];
+    // A completed revolution is already facing forward at recover/cancel.
+    pose[key] +=
+      (key === "spin" ? Math.atan2(Math.sin(delta), Math.cos(delta)) : delta) *
+      mix;
   }
 }

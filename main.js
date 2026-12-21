@@ -1,3 +1,4 @@
+import { HERO_GLBS, bossGLB } from "./animation/glb-profiles.js";
 import { installMobile } from "./mobile.js";
 import { roster, fields, chapters, drills } from "./roster.js";
 import {
@@ -53,87 +54,34 @@ function light(x, y, z, c, i) {
   scene.add(l);
   return l;
 }
-light(-3.6, 5.4, 3.2, 0xffd5a2, 2.25);
-light(3.4, 2.8, -4.6, 0xff823a, 2.55);
+const keyLight=light(-3.6, 5.4, 3.2, 0xffe4c6, 1.96);
+const edgeLight=light(3.4, 2.8, -4.6, 0xf3a576, 1.87);
 light(5.2, 1.2, 1.4, 0x8ea8e6, 0.44);
 const rim = light(-2.8, 3.2, -4.5, 0xc7e8ff, 1.35);
 const cast = roster.map((r) => warrior(scene, !r.frame, false, r.hero));
-const HERO_GLBS = {
-  0: {
-    file: "hero_oni",
-    height: 1.92,
-    stance: "shoulder",
-    label: "赤鬼・修羅重甲",
-    weaponR: { position: [-0.052, 0.102, 0.052], rotation: [-168.3, 84, -0.8], scale: 1.0 },
-    bladeRangeR: [0.06, 1.18],
-    scabbard: { position: [0.16, -0.02, -0.04], rotation: [-18, -12, 16], scale: 1.0 },
-  },
-  1: {
-    file: "hero_wind",
-    height: 1.76,
-    stance: "chudan",
-    label: "雪月・白衣斗笠",
-    weaponR: { position: [-0.051, 0.102, 0.052], rotation: [-168.3, 84, -0.8], scale: 1.0 },
-    bladeRangeR: [0.05, 0.88],
-    scabbard: { position: [0.15, -0.02, -0.04], rotation: [-18, -12, 16], scale: 0.96 },
-  },
-  2: {
-    file: "hero_crow",
-    height: 1.74,
-    stance: "dual",
-    label: "影鴉・暗影雙刀",
-    weaponR: { position: [-0.048, 0.098, 0.05], rotation: [-168.3, 84, -0.8], scale: 1.0 },
-    bladeRangeR: [0.04, 0.56],
-    weaponL: { position: [0.048, 0.096, 0.048], rotation: [12, -84, 178], scale: 1.0 },
-    bladeRangeL: [0.04, 0.54],
-    scabbardBone: "chest",
-    scabbard: { position: [0.04, 0.12, -0.17], rotation: [14, 10, 42], scale: 1.0 },
-  },
-  3: {
-    file: "hero_crane",
-    height: 1.84,
-    stance: "pole",
-    preferThrust: true,
-    label: "白鶴・銀甲長槍",
-    weaponR: { position: [-0.05, 0.10, 0.05], rotation: [-168.3, 84, -0.8], scale: 1.0 },
-    bladeRangeR: [1.14, 1.65],
-  },
-  4: {
-    file: "hero_mountain",
-    height: 1.88,
-    stance: "pole",
-    label: "不動・僧兵薙刀",
-    weaponR: { position: [-0.05, 0.10, 0.05], rotation: [-168.3, 84, -0.8], scale: 1.0 },
-    bladeRangeR: [0.94, 1.56],
-  },
-  5: {
-    file: "hero_void",
-    height: 1.80,
-    stance: "iai",
-    label: "無心・蒙眼居合",
-    weaponR: { position: [-0.051, 0.102, 0.052], rotation: [-168.3, 84, -0.8], scale: 1.0 },
-    bladeRangeR: [0.05, 0.95],
-    weaponL: { position: [0.04, 0.06, 0.04], rotation: [-168, -82, 16], scale: 0.96 },
-  },
-};
-const heroLoading = new WeakSet();
-function equipBuiltinHeroGLB(actor, heroIdx) {
+const heroLoading = new WeakMap();
+function matchAsset(file) {
+  return file + (prefs.quality===0 || matchMedia("(pointer:coarse)").matches ? "_lite" : "");
+}
+function equipBuiltinHeroGLB(actor, heroIdx, battle=false) {
   const cfg = HERO_GLBS[heroIdx];
-  if (!cfg || !actor || heroLoading.has(actor)) return;
-  if (actor.glbSkin && actor.glbSkin.builtin) return;
-  heroLoading.add(actor);
-  Promise.all([loadBuiltinGLB(cfg.file), loadSharedAnims()])
+  if (!cfg || !actor || (actor.glbSkin&&!actor.glbSkin.builtin)) return;
+  const assetName=battle?matchAsset(cfg.file):cfg.file;
+  if(heroLoading.get(actor)===assetName)return;
+  heroLoading.set(actor,assetName);
+  if (actor.glbSkin?.assetName===assetName) return;
+  Promise.all([loadBuiltinGLB(assetName), loadSharedAnims()])
     .then(([asset, animations]) => {
-      if (!actor.glbSkin || actor.glbSkin.builtin) {
+      if (heroLoading.get(actor)===assetName && (!actor.glbSkin || actor.glbSkin.builtin)) {
         attachGLBSkin(actor, asset, {
           ...cfg,
           animations: animations.length ? animations : asset.animations,
           builtin: true,
         });
       }
-    })
-    .catch((err) => console.warn("Hero GLB load fallback:", err))
-    .finally(() => heroLoading.delete(actor));
+      if(actor.glbSkin?.builtin && heroLoading.get(actor)===assetName)actor.glbSkin.assetName=assetName;
+    }).catch(err=>{if(heroLoading.get(actor)===assetName){heroLoading.delete(actor);if(assetName!==cfg.file)equipBuiltinHeroGLB(actor,heroIdx);}
+    console.warn("Hero GLB load fallback:",err);});
 }
 equipBuiltinHeroGLB(cast[0], 0);
 const syncMenu = menuControls(() => pick(selected));
@@ -215,10 +163,18 @@ let selected = 0,
   time = 0,
   last = performance.now(),
   transition = 0;
+let renderScale=1, slowFrames=0, smoothFrames=0;
+function adaptQuality(dt){
+ if(menu || paused || mobile.blocked || options.open || playhead>=0)return;
+ slowFrames=dt>.021?slowFrames+1:Math.max(0,slowFrames-1);
+ smoothFrames=dt<.0185?smoothFrames+1:0;
+ const next=slowFrames>=26?Math.max(.72,renderScale-.14):smoothFrames>=420?Math.min(1,renderScale+.07):renderScale;
+ if(next!==renderScale){renderScale=next;slowFrames=smoothFrames=0;size();}
+}
 function size() {
   aspect = innerWidth / innerHeight;
   renderer.setPixelRatio(
-    Math.min(
+    renderScale * Math.min(
       devicePixelRatio,
       [1, 1.5, 2][prefs.quality],
       [1050, 1680, 2160][prefs.quality] / Math.max(innerWidth, innerHeight),
@@ -331,7 +287,7 @@ const importGlbBtn = $("importGlb");
 if (importGlbBtn && glbFileInput) {
   importGlbBtn.onclick = () => {
     if (cast[selected].glbSkin && !cast[selected].glbSkin.builtin) {
-      detachGLBSkin(cast[selected]);
+      detachGLBSkin(cast[selected]);heroLoading.delete(cast[selected]);
       equipBuiltinHeroGLB(cast[selected], selected);
       importGlbBtn.classList.remove("loaded");
       importGlbBtn.textContent = "匯入GLB";
@@ -359,12 +315,12 @@ function display(dt) {
   let small = aspect <= 1;
   height = small
     ? Math.max(2.74, 1.46 / aspect)
-    : Math.max(1.86, 2.02 / aspect);
+    : Math.max(selected===0?2.92:selected===4?2.75:2.52, 2.32 / aspect);
   const top =
     2.02 +
     (settings["size" + roster[selected].frame] - 1) * 1.7 +
     (settings["legs" + roster[selected].frame] - 1) * 0.853;
-  frame(top - height * (small ? 0.42 : 0.425));
+  frame(top + (selected===0?.62:selected===4?.45:.22) - height * (small ? .42 : .5));
   transition = Math.max(0, transition - dt);
   if (previewActor) {
     previewActor.age += dt;
@@ -379,8 +335,8 @@ function display(dt) {
     if (!root.visible) return;
     // Dramatic bladed 3/4 cinema profile (facing toward left-center like a movie poster)
     root.rotation.y =
-      -0.78 + 0.036 * Math.sin(time * 0.74) + transition ** 2 * 2;
-    const shiftX = small ? 0.104 : aspect < 1.5 ? 0.228 : 0.188;
+      (selected===0?-.31:selected===3?-.36:-.27) + 0.036 * Math.sin(time * 0.74) + transition ** 2 * 2;
+    const shiftX = small ? 0.104 : aspect < 1.5 ? 0.203 : 0.162;
     root.position.set(shiftX * aspect * height, 0, 0);
     pose(time, previewActor || {}, !previewActor, dt);
     if (previewActor) trails[i](previewActor, dt);
@@ -435,6 +391,7 @@ function loop(now) {
   const dt = Math.max(0, Math.min(0.075, (now - last) / 1000));
   last = now;
   time += dt;
+  adaptQuality(dt);
   if (!menu && !options.open) pollPad();
   if (menu) display(dt);
   else if (playhead >= 0) replay(dt);
@@ -534,7 +491,7 @@ function mirrorActor(hero) {
     cast.push(a);
     trails.push(makeTrail(a));
     fx.register(a);
-    equipBuiltinHeroGLB(a, hero);
+    equipBuiltinHeroGLB(a, hero,true);
   }
   return mirrors.get(hero);
 }
@@ -552,14 +509,11 @@ function getBossActor(bossCfg) {
     cast.push(a);
     trails.push(makeTrail(a));
     fx.register(a);
-    Promise.all([loadBuiltinGLB(bossCfg.glb), loadSharedAnims()])
+    Promise.all([loadBuiltinGLB(matchAsset(bossCfg.glb)), loadSharedAnims()])
       .then(([asset, animations]) => {
         attachGLBSkin(a, asset, {
-          height: bossCfg.id === 1 ? 1.94 : 1.88,
-          stance: bossCfg.stance || "chudan",
+          ...bossGLB(bossCfg),
           animations: animations.length ? animations : asset.animations,
-          weaponR: { position: [-0.052, 0.102, 0.052], rotation: [-168.3, 84, -0.8], scale: 1.0 },
-          bladeRangeR: [0.06, 1.32],
           builtin: true,
           label: bossCfg.name,
         });
@@ -735,6 +689,7 @@ function feedback(kind, f, b, damage) {
     );
     slow = Math.max(slow, 0.28);
     optics.pulse(0.95, 0);
+    optics.inkWorld(0.62);
     fx.notify(kind, f, b);
     sfx.combat(kind, f, b, panOf(f));
     return;
@@ -749,6 +704,7 @@ function feedback(kind, f, b, damage) {
   if (kind === "judgementStart") {
     message("寂光 · 次元一閃！", 0.95);
     slow = Math.max(slow, 0.34);
+    optics.inkWorld(0.68);
     fx.notify(kind, f, b);
     sfx.combat(kind, f, b, pan);
     return;
@@ -908,7 +864,7 @@ function feedback(kind, f, b, damage) {
     const comboTag = f.combo >= 2 ? `  ${f.combo} 連擊！` : "";
     message(
       (isPlayer ? "" : isLocal() ? "二人・" : "對手・") +
-        attackName[f.style] +
+        (attackName[f.style] ?? names[f.style] ?? "斬擊") +
         tag +
         "  −" +
         damage +
@@ -1006,7 +962,7 @@ function clearInput() {
   keys.clear();
   pending = pending2 = null;
   resetStick();
-  buttons.forEach((b) => b.classList.remove("pressed", "buffered"));
+  for(const b of $("pad").children)b.classList.remove("pressed","buffered");
 }
 function action(b) {
   if (locked()) return;
@@ -1033,10 +989,11 @@ const launchBtn = $("launchBtn");
 if (launchBtn) {
   launchBtn.onpointerdown = (e) => {
     e.preventDefault();
+    launchBtn.setPointerCapture(e.pointerId);
     launchBtn.classList.add("pressed");
     triggerLaunch(duel?.p);
   };
-  launchBtn.onpointerup = launchBtn.onpointercancel = () =>
+  launchBtn.onlostpointercapture = () =>
     launchBtn.classList.remove("pressed");
   launchBtn.onclick = (e) => {
     if (e.detail === 0) triggerLaunch(duel?.p);
@@ -1056,10 +1013,11 @@ const ultBtn = $("ultBtn");
 if (ultBtn) {
   ultBtn.onpointerdown = (e) => {
     e.preventDefault();
+    ultBtn.setPointerCapture(e.pointerId);
     ultBtn.classList.add("pressed");
     triggerUltimate(duel?.p);
   };
-  ultBtn.onpointerup = ultBtn.onpointercancel = () =>
+  ultBtn.onlostpointercapture = () =>
     ultBtn.classList.remove("pressed");
   ultBtn.onclick = (e) => {
     if (e.detail === 0) triggerUltimate(duel?.p);
@@ -1288,8 +1246,9 @@ function swap(home) {
   trails.forEach((t) => t(null));
   $("sky").hidden = $("dust").hidden = !home;
   if (home) {
+    slowFrames=smoothFrames=0;if(renderScale!==1){renderScale=1;size();}
     landscape($("sky"));
-    optics.season(0);
+    optics.season(0);keyLight.color.setHex(0xffe4c6);edgeLight.color.setHex(0xf3a576);
     lights.intensity = 0.85;
   }
   cameraRig.reset();
@@ -1311,13 +1270,15 @@ function startRound() {
   const { place, rival, level } = contract;
   choose(place);
   optics.season(place);
+  keyLight.color.setHex([0xffe4c6,0xc8e1ea,0xfffbef,0xc3d4ff,0xffe3bf,0xffc09a][place]);
+  edgeLight.color.setHex([0xffae76,0x82c2cf,0xbdd4ff,0x96c3ff,0xff9962,0xff6328][place]);
   optics.setBloodMoon(false);
   fx.season(place);
   lights.intensity = [0.85, 0.58, 1.1, 0.42, 0.94, 0.64][place];
 
   duel = new Duel(selected, feedback, Math.random, rival, level);
-  equipBuiltinHeroGLB(cast[selected], selected);
-  if (!contract.boss) equipBuiltinHeroGLB(cast[rival], rival);
+  equipBuiltinHeroGLB(cast[selected], selected,true);
+  if (!contract.boss) equipBuiltinHeroGLB(cast[rival], rival,true);
   duel.lethal = config.mode === 6;
   duel.allowExecutions = true;
   if (contract.boss) {
@@ -1678,7 +1639,7 @@ function guide() {
  <p><b>《隻狼》忍殺處決與瞬影取消</b>　打爆對手架勢條（滿 100）或 Boss 進入斬殺線時，畫面亮起血紅<b>「忍殺」</b>印記，即按 ${j} 發動慢鏡特寫處決！命中瞬間按 ${k} 可零硬直「瞬影取消」閃現至側背續連。</p>
  <p><b>妖鬼討伐（雙 Boss 模式）</b>　連戰「幽冥劍聖」與巨型「修羅鬼王」！Boss 揮出劍氣／火浪時，抓準時機按 <b>${l} 完美見切可原路反彈劈爆 Boss</b>；見到血紅<b>「危」</b>字殺招不可普通格擋，需極限閃避！</p>
  <p><b>劍意奧義（R / U）與書法評級（D → SSS）</b>　劍意滿 100% 隨時按 <b>R / U</b>（或奧義鍵）釋放流派全屏覺醒奧義（無心發動 14 重空間裂紋「次元一閃」）。</p>
- <p><b>自訂外部 3D 模型（.glb）</b>　喺選角畫面點擊「匯入GLB」或直接將任何 Mixamo／Sketchfab／Meshy 骨骼 `.glb` 檔案拖入視窗，即可自動綁骨拎刀出戰！</p>
+ <p><b>自訂外部 3D 模型（.glb）</b>　喺選角畫面點擊「匯入GLB」或直接將任何 Mixamo／Sketchfab／Meshy 骨骼 <code>.glb</code> 檔案拖入視窗，即可自動綁骨拎刀出戰！</p>
  <p><b>本地雙人與手掣</b>　一人 WASD＋${j}/${k}/${l}/E/R，二人方向鍵＋1/2/3/4；手掣 A 斬、X 挑飛、B 閃、LB 擋、Y 奧義。Esc 暫停，F2 調校。</p>`;
 }
 function pauseText() {
@@ -1701,7 +1662,7 @@ function intro() {
   const m = config.mode;
   $("veil").querySelector("h2").textContent = contract.title;
   $("content").innerHTML =
-    `<b>${fields[contract.place]}　·　${heroes[selected]} 對 ${heroes[contract.rival]}</b><p>${contract.story}</p><p>${m === 3 ? "「" + contract.hint + "」" : contract.hint}</p>${m === 1 ? "<p>未達標會自動重試。暫停可重新開始或返回選角。</p>" : ""}`;
+    `<b>${fields[contract.place]}　·　${heroes[selected]} 對 ${contract.boss?.name ?? heroes[contract.rival]}</b><p>${contract.story}</p><p>${m === 3 ? "「" + contract.hint + "」" : contract.hint}</p>${m === 1 ? "<p>未達標會自動重試。暫停可重新開始或返回選角。</p>" : ""}`;
   $("primary").textContent = m === 1 ? "開始修煉" : "拔刀";
   $("primary").onclick = beginFight;
   posePlayers(0);
@@ -1735,7 +1696,7 @@ function finishMatch() {
           " ： " +
           wins[1] +
           "　" +
-          heroes[contract.rival];
+          (contract.boss?.name ?? heroes[contract.rival]);
   // Samurai Mastery Rank Seal (劍聖極 / 劍豪甲 / 武士乙 / 浪人丙)
   const shots = record.reduce((s, r) => s + (r.shots || 0), 0) || 1;
   const accPct = Math.round((totalHits * 100) / shots);

@@ -7,6 +7,7 @@
     "build": "vite build --base=./ && node offline.mjs",
     "test": "node test.mjs && node rig-test.mjs && node spatial-test.mjs && node v7-test.mjs && node v8-test.mjs",
     "check:browser": "node browser.mjs && node timing.mjs && node v7-browser.mjs",
+    "check:glb": "node glb-test.mjs",
     "check:mobile": "node mobile-test.mjs"
   },
   "dependencies": {
@@ -17,5 +18,5 @@
     "prettier": "3.10.2",
     "vite": "8.4.2"
   },
-  "version": "8.0.0"
+  "version": "9.0.0"
 }

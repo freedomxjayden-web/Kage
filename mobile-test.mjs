@@ -17,7 +17,7 @@ await page.addInitScript(() => {
 try {
   await page.goto(url);
   await page.waitForTimeout(600);
-  assert.match(await page.title(), /V8.0/);
+  assert.match(await page.title(), /V9.0/);
   await page.locator("#fight").tap();
   await page.locator("#rotatePrompt").waitFor({ state: "visible" });
   const clock = await page.locator("#timer").innerText();
@@ -88,7 +88,7 @@ try {
   await page.locator("#void").tap();await page.waitForTimeout(600);
   await page.screenshot({path:"output/playwright/v80-mushin.jpg"});
   assert.deepEqual(errors, []);
-  console.log("V8.0 mobile checks passed", url, bounds);
+  console.log("V9.0 mobile checks passed", url, bounds);
 } finally {
   await browser.close();
 }

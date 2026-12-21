@@ -100,30 +100,36 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
   let lift = 0,
     spin = 0;
   if (action === "attack") {
+    // Finish the turn before the active window. At contact the blade must
+    // face the opponent. Use one jump envelope, never a second recovery hop.
+    const spinEnd = Math.max(.06,s.wind-profiles[hero].arc*.5);
+    const turn = 2*PI*smooth(age/spinEnd);
+    const riseTime=Math.min(.27,s.wind), fallTime=Math.min(.31,total-s.wind);
+    const flight = smooth((age-s.wind+riseTime)/Math.max(.01,riseTime)) * (1-smooth((age-s.wind)/Math.max(.01,fallTime)));
     if (style === "spinSlash") {
-      spin = Math.PI * 2 * timeline.swing;
-      lift = Math.sin(PI * timeline.up) * 0.34;
+      spin = turn;
+      lift = flight * 0.20;
     } else if (style === "airCut") {
-      lift = Math.sin(PI * timeline.up) * 0.64;
+      lift = flight * 0.48;
       spin = (s.chainStep % 2 ? 1 : -1) * 0.45 * timeline.swing;
     } else if (style === "launcher") {
-      lift = Math.sin(PI * timeline.swing) * 0.24;
+      lift = flight * 0.24;
     } else if (style === "deathblow") {
-      lift = Math.sin(PI * timeline.swing) * 0.28;
-      spin = (hero === 2 ? 1 : 0) * Math.PI * 2 * timeline.swing;
+      lift = flight * 0.28;
+      spin = (hero === 2 ? 1 : 0) * turn;
     } else if (style === "ultimate") {
-      if (hero === 0) lift = Math.sin(PI * timeline.swing) * 0.56;
+      if (hero === 0) lift = flight * 0.56;
       else if (hero === 1) {
-        spin = Math.PI * 2 * timeline.swing;
-        lift = Math.sin(PI * timeline.swing) * 0.4;
+        spin = turn;
+        lift = flight * 0.4;
       } else if (hero === 2) {
-        spin = Math.PI * 2 * timeline.swing;
-        lift = Math.sin(PI * timeline.swing) * 0.32;
+        spin = turn;
+        lift = flight * 0.32;
       } else if (hero === 3) {
-        lift = Math.sin(PI * timeline.swing) * 0.28;
+        lift = flight * 0.28;
       } else if (hero === 4) {
-        spin = Math.PI * 2 * timeline.swing;
-        lift = Math.sin(PI * timeline.swing) * 0.38;
+        spin = turn;
+        lift = flight * 0.38;
       }
       // hero === 5 (無心): ice-cold grounded Vergil Judgement Cut instant draw & sheath!
     }

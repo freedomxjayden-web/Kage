@@ -1,3 +1,4 @@
+import {ridge,susuki} from "./environments/landscape.js";
 import * as T from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
@@ -38,7 +39,7 @@ function sky() {
  sky+=vec3(2.15,1.24,.54)*(1.-smoothstep(.056,.059,dist));
  if(hour==1.)sky=mix(vec3(.095,.21,.24),vec3(.008,.023,.064),smoothstep(0.,.35,h))*(.35+cloud);
  if(hour==2.)sky=mix(vec3(.84,1.02,1.25),vec3(.15,.29,.57),smoothstep(0.,.53,h))*(.62+cloud*.55);
- if(hour==3.)sky=mix(vec3(.125,.14,.31),vec3(.006,.009,.05),smoothstep(.0,.45,h))*(.38+cloud)+vec3(.79,1.,1.36)*(1.-smoothstep(.06,.061,distance(d,normalize(sun+vec3(-.095,.014,0)))) );
+ if(hour==3.)sky=mix(vec3(.125,.14,.31),vec3(.006,.009,.05),smoothstep(.0,.45,h))*(.38+cloud)+vec3(.79,1.,1.36)*(1.-smoothstep(.092,.094,distance(d,normalize(sun+vec3(-.03,.052,0)))) );
  if(hour==4.)sky=mix(vec3(1.14,.59,.29),vec3(.04,.29,.42),smoothstep(.0,.35,h))*(.6+cloud);
  if(hour==5.)sky=mix(vec3(.94,.105,.018),vec3(.056,.019,.04),smoothstep(0.,.23,h))*(.15+1.65*cloud);
  if(bloodMoon > 0.01){
@@ -47,6 +48,9 @@ function sky() {
    bSky += vec3(2.05, .09, .06) * (1. - smoothstep(.072, .086, md)) + vec3(.92,.04,.03) * exp(-md * 7.);
    sky = mix(sky, bSky, bloodMoon);
  }
+ float paper=(hash(floor(gl_FragCoord.xy))-.5)*.016;
+ float wash=exp(-h*11.)*(.6+.4*cloud);
+ sky=mix(sky,vec3(dot(sky,vec3(.22,.67,.11))),.13)+wash*vec3(.11,.09,.07)+paper;
  gl_FragColor=vec4(sky*dim,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
@@ -89,9 +93,9 @@ export function pipeline(renderer, scene, camera) {
   // Load real Poly Haven HDRI asynchronously for true AAA metallic/lacquer PBR specular reflections!
   let hdriEnv = null;
   try {
-    if (typeof location === "undefined" || location.protocol !== "file:") {
+    if (globalThis.__KAGE_ENV__ || typeof location === "undefined" || location.protocol !== "file:") {
       new RGBELoader().load(
-        "./hdri/samurai_env.hdr",
+        globalThis.__KAGE_ENV__ || "./hdri/samurai_env.hdr",
         (tex) => {
           tex.mapping = T.EquirectangularReflectionMapping;
           hdriEnv = pmrem.fromEquirectangular(tex).texture;
@@ -105,10 +109,10 @@ export function pipeline(renderer, scene, camera) {
     }
   } catch {}
 
-  const back = new T.DirectionalLight(0xffca96, 2.75);
+  const back = new T.DirectionalLight(0xffca96, 3.1);
   back.position.set(6, 8, -8);
   back.castShadow = true;
-  back.shadow.mapSize.set(1536, 1536);
+  back.shadow.mapSize.set(2048, 2048);
   Object.assign(back.shadow.camera, {
     left: -8,
     right: 8,
@@ -122,7 +126,37 @@ export function pipeline(renderer, scene, camera) {
   back.shadow.normalBias = 0.012;
   back.shadow.radius = 2;
   scene.add(back);
-  const fog = new T.FogExp2(0xc36453, 0.023);
+  const fog = new T.FogExp2(0xc36453, 0.025);
+  // Subtle atmospheric volumetric mist veil & sun/moon god-ray depth layer behind arena
+  const mistMat = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    uniforms: {
+      uTime: { value: 0 },
+      uColor: { value: new T.Color(0xd87a56) },
+      uGlow: { value: new T.Color(0xffcfa0) },
+      uOpacity: { value: 0.24 },
+    },
+    vertexShader:
+      "varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+    fragmentShader: `varying vec2 vUv; uniform float uTime, uOpacity; uniform vec3 uColor, uGlow;
+      float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+      float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
+      void main(){
+        float n = noise(vec2(vUv.x*4.5 + uTime*0.08, vUv.y*2.8))*0.6 + noise(vec2(vUv.x*9.5 - uTime*0.14, vUv.y*5.2))*0.4;
+        float low = smoothstep(0.95, 0.05, vUv.y) * smoothstep(0.0, 0.16, vUv.y);
+        float edge = smoothstep(0.0, 0.18, vUv.x) * smoothstep(1.0, 0.82, vUv.x);
+        float ray = pow(max(0.0, 1.0 - abs(vUv.x - 0.52)*2.4), 2.5) * smoothstep(0.0, 0.7, vUv.y) * (0.45 + 0.55*noise(vec2(vUv.x*14.0, uTime*0.05)));
+        vec3 col = mix(uColor, uGlow, clamp(ray*1.4, 0.0, 1.0));
+        float a = (low * n * 0.72 + ray * 0.36) * edge * uOpacity;
+        gl_FragColor = vec4(col, a);
+      }`,
+  });
+  const mistVeil = new T.Mesh(new T.PlaneGeometry(36, 12), mistMat);
+  mistVeil.position.set(0, 4.2, -9.5);
+  mistVeil.renderOrder = -2;
+  scene.add(mistVeil);
   // Dynamic environmental accent light (fire flicker / lightning flash / lantern breath)
   const envLight = new T.PointLight(0xff7426, 0, 26, 1.3);
   envLight.position.set(0, 2.2, -5.5);
@@ -138,13 +172,14 @@ export function pipeline(renderer, scene, camera) {
       uTime: { value: 0 },
       uChroma: { value: 0 },
       uKill: { value: 0 },
+      uInkWorld: { value: 0 },
       uGrain: { value: 0.022 },
       uEnabled: { value: 1 },
     },
     vertexShader:
       "varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
     fragmentShader: `uniform sampler2D tDiffuse;
-      uniform float uTime, uChroma, uKill, uGrain, uEnabled;
+      uniform float uTime, uChroma, uKill, uInkWorld, uGrain, uEnabled;
       varying vec2 vUv;
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       void main(){
@@ -158,10 +193,21 @@ export function pipeline(renderer, scene, camera) {
         );
         if(uEnabled > 0.5){
           float luma = dot(col, vec3(0.299, 0.587, 0.114));
-          vec3 graded = mix(col * vec3(0.95, 0.97, 1.05), col * vec3(1.04, 1.01, 0.96), smoothstep(0.15, 0.82, luma));
-          col = mix(col, graded * (0.94 + 0.14 * smoothstep(0.08, 0.92, luma)), 0.58);
+          vec3 graded = mix(col * vec3(0.92, 0.95, 1.06), col * vec3(1.07, 1.01, 0.94), smoothstep(0.14, 0.80, luma));
+          col = mix(col, graded * (0.90 + 0.22 * smoothstep(0.06, 0.90, luma)), 0.65);
+          // Subtle cinematic vignette focusing eye on the duelists
+          col *= 1.0 - dist * dist * 0.38;
           float g = (hash(vUv * 540.0 + fract(uTime * 17.3)) - 0.5) * uGrain;
           col += g;
+          if(uInkWorld > 0.01){
+            // Ukiyo-e Sumi-e Ultimate World: high-contrast black-and-white parchment with vermilion & gold highlights preserved!
+            float inkVal = smoothstep(0.14, 0.76, luma);
+            vec3 sumi = mix(vec3(0.04, 0.035, 0.045), vec3(0.94, 0.90, 0.83), inkVal);
+            float redPop = smoothstep(0.12, 0.36, col.r - max(col.g, col.b) * 0.72);
+            float goldPop = smoothstep(0.22, 0.52, min(col.r, col.g) - col.b * 0.85);
+            vec3 ukiyo = mix(sumi, col * 1.35, clamp(redPop * 0.92 + goldPop * 0.75, 0.0, 1.0));
+            col = mix(col, ukiyo, uInkWorld);
+          }
           if(uKill > 0.01){
             float bw = smoothstep(0.16, 0.78, dot(col, vec3(0.3, 0.59, 0.11)));
             col = mix(col, vec3(bw * 1.25), uKill);
@@ -180,13 +226,14 @@ export function pipeline(renderer, scene, camera) {
     });
     composer = new EffectComposer(renderer, target);
     composer.addPass(new RenderPass(scene, camera));
-    composer.addPass(new UnrealBloomPass(new T.Vector2(1, 1), 0.22, 0.4, 1.18));
+    composer.addPass(new UnrealBloomPass(new T.Vector2(1, 1), 0.19, 0.42, 1.12));
     cinemaPass = new ShaderPass(cinemaShader);
     composer.addPass(cinemaPass);
     composer.addPass(new OutputPass());
   }
   let chromaPulse = 0,
     killPulse = 0,
+    inkWorldPulse = 0,
     bloodMoonGoal = 0,
     bloodMoonCur = 0,
     onThunder = null;
@@ -208,6 +255,9 @@ export function pipeline(renderer, scene, camera) {
       chromaPulse = Math.max(chromaPulse, chroma);
       killPulse = Math.max(killPulse, kill);
     },
+    inkWorld(dur = 0.62) {
+      inkWorldPulse = Math.max(inkWorldPulse, dur);
+    },
     season(id) {
       activeSeason = id;
       scene.environment = hdriEnv || reflect(id).texture;
@@ -222,6 +272,9 @@ export function pipeline(renderer, scene, camera) {
         [0xc36453, 0x244451, 0xbfcee4, 0x36345a, 0xd5a276, 0x762920][id],
       );
       fog.density = [0.023, 0.051, 0.041, 0.026, 0.035, 0.045][id];
+      mistMat.uniforms.uColor.value.setHex([0xcf6a4f, 0x2a4e5e, 0xc8daf0, 0x383a68, 0xd8a272, 0x862b1c][id]);
+      mistMat.uniforms.uGlow.value.setHex([0xffd39c, 0x8ac4e6, 0xe8f4ff, 0xa8beff, 0xffe4a8, 0xff7828][id]);
+      mistMat.uniforms.uOpacity.value = [0.24, 0.30, 0.26, 0.25, 0.24, 0.28][id];
       lightningTimer = 3.5 + Math.random() * 5;
       lightningFlash = 0;
     },
@@ -245,6 +298,8 @@ export function pipeline(renderer, scene, camera) {
         }
       }
       back.visible = !menu;
+      mistVeil.visible = !menu;
+      mistMat.uniforms.uTime.value = envClock;
       scene.fog = menu ? null : fog;
       dome.material.uniforms.dim.value = dim;
       dome.position.copy(camera.position);
@@ -294,10 +349,12 @@ export function pipeline(renderer, scene, camera) {
       }
       chromaPulse = Math.max(0, chromaPulse - dt * 5.8);
       killPulse = Math.max(0, killPulse - dt * 9.5);
+      inkWorldPulse = Math.max(0, inkWorldPulse - dt);
       if (cinemaPass) {
         cinemaPass.uniforms.uTime.value = envClock;
         cinemaPass.uniforms.uChroma.value = chromaPulse * 0.0088;
         cinemaPass.uniforms.uKill.value = killPulse;
+        cinemaPass.uniforms.uInkWorld.value = Math.min(1, inkWorldPulse / 0.16);
         cinemaPass.uniforms.uGrain.value = kurosawa ? 0.058 : 0.022;
         cinemaPass.uniforms.uEnabled.value = filmOn ? 1 : 0;
       }
@@ -461,7 +518,7 @@ export function vista(parent, season = 0) {
   for (let layer = 0; layer < 3; layer++) {
     const verts = [],
       indices = [];
-    const count = 208,
+    const count = 512,
       r = 26 + layer * 15;
     for (let i = 0; i < count; i++) {
       const a = (i / count) * PI * 2,
@@ -473,7 +530,7 @@ export function vista(parent, season = 0) {
           layer * 2 +
           sin(5 * a + layer) * 1.68 +
           sin(11 * a) * 1.08 +
-          rand() * 1.1) *
+          rand() * .46) *
         (1 - dip * 0.89);
       for (let j = 0; j < 3; j++) {
         const R = r - (j === 0 ? 7 : j === 1 ? 4 : 0) - rand() * 1.46;
@@ -493,18 +550,10 @@ export function vista(parent, season = 0) {
     g.setAttribute("position", new T.Float32BufferAttribute(verts, 3));
     g.setIndex(indices);
     g.computeVertexNormals();
-    parent.add(
-      new T.Mesh(
-        g,
-        new T.MeshStandardMaterial({
-          color: [0x26162b, 0x38213a, 0x492834][layer],
-          flatShading: true,
-          side: T.DoubleSide,
-        }),
-      ),
-    );
+    parent.add(ridge(g,layer,season));
   }
-  for (let i = 0; i < 74; i++) {
+  if(season===3)susuki(parent,rand,clip);
+  for (let i = 0; i < (season===3?14:season===2?39:56); i++) {
     const a = i * 2.39996,
       x = sin(a),
       z = cos(a),
@@ -583,9 +632,9 @@ export function vista(parent, season = 0) {
         0.3 * k,
       );
   }
-  pagoda(-2, -21, 0.72);
-  pagoda(-18, 6, 0.85);
-  pagoda(17, 11, 1.13);
+  if(season!==3)pagoda(-2, -21, 0.72);
+  if(season!==1)pagoda(-18, 6, 0.85);
+  if(season!==2)pagoda(17, 11, season===3?.72:1.13);
   function gate(a, r) {
     function post(x, y, w, h, d, c) {
       add(
@@ -662,12 +711,16 @@ export function vista(parent, season = 0) {
     pagoda(3, -14, 1.09);
     gate(3.1, 11);
   }
-  if (season === 3 || season === 5) {
+  if (season === 5) {
     for (let i = 0; i < 32; i++) {
       const a = (PI * i) / 16,
         r = 13,
         x = r * sin(a),
         z = r * cos(a);
+      if(i%5===1){
+        branch(V(x,-1,z),V(x+1,3+rand(),z-1),.26,0x261923);
+        branch(V(x+2,-1,z),V(x-.9,1,z),.14,0x281921);continue;
+      }
       add(cube, 0x302431, x, -1.55, z, 2.68, 4, 1, a);
       add(
         cube,
@@ -680,15 +733,8 @@ export function vista(parent, season = 0) {
         0.74,
         a,
       );
-      add(cube, roof, x, 2.2, z, 2.76, 0.25, 1.55, a);
+      add(cube, roof, x, 2.2, z, 2.76, 0.25, .77, a);
       if (i % 8 === 2) pagoda(x, z, 1.08);
-      if (season === 3 && i % 4 === 0) {
-        // Moonlit castle battlements + iron fire braziers
-        const bx = (r - 2.6) * sin(a),
-          bz = (r - 2.6) * cos(a);
-        add(cube, 0x1e1b26, bx, 0.3, bz, 0.48, 1.1, 0.48, a);
-        add(cube, 0xff9a38, bx, 1.02, bz, 0.36, 0.28, 0.36, a);
-      }
       for (let j = -1; j <= 1; j++)
         add(
           cube,
@@ -740,8 +786,31 @@ export function vista(parent, season = 0) {
       );
     }
   }
-  if (!season) gate(2.75, 15.8);
-  if (season !== 4) gate(-0.3, 13.3);
+  if (!season){
+    for(let j=0;j<6;j++)gate(2.64,10.5+2.55*j);
+    for(let j=0;j<13;j++){
+      const a=2.64,x=(j-6)/3;
+      const px=sin(a)*10.5+cos(a)*x,pz=cos(a)*10.5-sin(a)*x;
+      const y=2.52+.105*x*x;
+      add(cube,0x9d753e,px,y,pz,.36,.075,.075,a);
+      if(j%2)add(cube,0xece1c1,px,y-.18,pz,.092,.31,.032,a);
+    }
+  }
+  if(season===4||season===2){
+    for(let i=0;i<36;i++){
+      const a=i*2.4,r=7.4+rand()*3.1;
+      add(tuft,season===2?0xcbd6e1:0x65595a,r*sin(a),-.4,r*cos(a),.35+rand(),.65+rand()*.6,.64,a);
+    }
+  }
+  if(season===1){
+    for(let i=0;i<8;i++){
+      const a=i*.785,x=sin(a)*9,z=cos(a)*9;
+      add(trunk,dark,x,.5,z,.066,2.5,.066);
+      add(trunk,0xffbd6c,x,1.63,z,.19,.43,.19);
+      add(cube,roof,x,1.94,z,.54,.12,.54,a);
+    }
+  }
+  if (season===0||season===2) gate(-0.3, 13.3);
   for (const [geometry, items] of batches) {
     const isSoft =
       geometry === blossom || geometry === bambooLeaf || geometry === bannerGeo;
@@ -811,8 +880,8 @@ export function vista(parent, season = 0) {
           float intensity = shape * baseFade;
           if(intensity < 0.02) discard;
           vec3 col = mix(vec3(0.32, 0.03, 0.01), vec3(0.96, 0.24, 0.03), smoothstep(0.08, 0.56, intensity));
-          col = mix(col, vec3(1.38, 0.72, 0.14), smoothstep(0.56, 0.92, intensity));
-          gl_FragColor = vec4(col, intensity * 0.88);
+          col = mix(col, vec3(1.16, 0.43, 0.061), smoothstep(0.56, 0.92, intensity));
+          gl_FragColor = vec4(col, intensity * 0.71);
         }`,
     });
     fireMat.userData.wind = fireMat.uniforms.uTime;
@@ -840,7 +909,7 @@ export function vista(parent, season = 0) {
           float r = length(c) * 2.0;
           float ring = smoothstep(0.28, 0.72, r) * (1.0 - smoothstep(0.78, 1.0, r));
           float n = noise(vUv * 6.5 + vec2(uTime * 0.24, uTime * 0.08)) * 0.65 + noise(vUv * 13.0 - vec2(uTime * 0.42, 0.0)) * 0.35;
-          gl_FragColor = vec4(0.86, 0.93, 1.0, ring * n * 0.42);
+          gl_FragColor = vec4(0.86, 0.93, 1.0, ring * n * 0.23);
         }`,
     });
     mistMat.userData.wind = mistMat.uniforms.uTime;

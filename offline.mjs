@@ -14,27 +14,43 @@ const css = read("dist/" + stylesheet[1]).replace(
     ")",
 );
 const credits =
-  read("public/OFL.txt") + "\n" + read("node_modules/three/LICENSE");
+  read("public/CREDITS.txt") +
+  "\n" +
+  read("public/OFL.txt") +
+  "\n" +
+  read("node_modules/three/LICENSE");
 const glbMap = {};
 const modelsDir = "public/models";
 if (fs.existsSync(modelsDir)) {
   for (const file of fs.readdirSync(modelsDir)) {
-    if (file.endsWith(".glb")) {
+    if (file.endsWith(".glb") && file!=="hero_void.glb") {
       const fullPath = modelsDir + "/" + file;
-      // Keep single-file offline HTML nimble; large Draco-compressed 3D assets load from ./models/
-      if (fs.statSync(fullPath).size <= 1024 * 1024) {
-        glbMap[file.replace(/\.glb$/, "")] = fs
-          .readFileSync(fullPath)
-          .toString("base64");
-      }
+      glbMap[file.slice(0, -4)] = fs.readFileSync(fullPath).toString("base64");
     }
   }
 }
-const glbScript = Object.keys(glbMap).length
-  ? "<script>window.__KAGE_GLBS__=" + JSON.stringify(glbMap) + ";</script>"
-  : "";
+const embed = (path, type) =>
+  "data:" +
+  type +
+  ";base64," +
+  fs.readFileSync("public/" + path).toString("base64");
+const draco = {
+  js: embed("draco/draco_wasm_wrapper.js", "text/javascript"),
+  wasm: embed("draco/draco_decoder.wasm", "application/wasm"),
+};
+const glbScript =
+  "<script>window.__KAGE_GLBS__=" +
+  JSON.stringify(glbMap) +
+  ";window.__KAGE_DRACO__=" +
+  JSON.stringify(draco) +
+  ";window.__KAGE_ENV__=" +
+  JSON.stringify(embed("hdri/samurai_env.hdr", "application/octet-stream")) +
+  ";</script>";
 const output = entry
-  .replace(script[0], () => glbScript + '<script type="module">' + source + "</script>")
+  .replace(
+    script[0],
+    () => glbScript + '<script type="module">' + source + "</script>",
+  )
   .replace(stylesheet[0], () => "<style>" + css + "</style>")
   .replace(
     "</body>",

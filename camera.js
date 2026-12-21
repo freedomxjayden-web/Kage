@@ -136,7 +136,7 @@ export function director(camera) {
     tension += (desiredTension - tension) * ease(4.2, dt);
     const angle =
       axis +
-      0.39 * (1 - Math.abs(shoulder)) +
+      0.24 * (1 - Math.abs(shoulder)) +
       shoulder * (gap < 1.55 ? 0.81 : 1.01) +
       turn * 0.18 +
       introEase * 0.28 +
@@ -146,9 +146,10 @@ export function director(camera) {
     const lateral = gap * Math.abs(Math.cos(relative)),
       depth = gap * Math.abs(Math.sin(relative));
     const airMax = Math.max(p.airY || 0, e.airY || 0);
+    const highGuard=[p,e].some(f=>f.hero===0||f.hero===4);
     const bossExtra = Math.max(0, (e.bossScale || 1) - 1);
     const tilt =
-      0.048 -
+      0.035 -
       (reduced || settings.steady
         ? 0
         : 0.022 * tension + 0.036 * introEase + airMax * 0.045 + bossExtra * 0.055 + (killOrbit > 0 ? 0.026 : 0)) +
@@ -158,25 +159,25 @@ export function director(camera) {
     const tan = Math.tan((fov * Math.PI) / 360);
     // ~26% tighter heroic cinema close-up framing (auto-expands cleanly for 1.82× Giant Oni Boss!)
     const fit =
-      (lateral + (ar < 1 ? 1.78 : 1.24) + bossExtra * 0.95) / (2 * tan * ar) +
+      (lateral + (ar < 1 ? 2.04 : 1.88) + bossExtra * 1.15) / (2 * tan * ar) +
       depth * 0.44;
     const target = Math.max(
       fit,
-      (2.92 - 0.34 * Math.abs(shoulder) + airMax * 0.85 + bossExtra * 1.45) /
+      ((highGuard?3.64:3.07) - 0.34 * Math.abs(shoulder) + airMax * 0.85 + bossExtra * 1.45) /
         (2 * tan) +
         depth * 0.36,
     );
     distance += (target - distance) * ease(target > distance ? 10 : 5.2, dt);
     const radius = Math.max(
       distance,
-      fit * 0.94,
+      fit * 0.99,
       (2.68 + airMax * 0.72 + bossExtra * 1.25) / (2 * tan) + depth * 0.3,
     );
     const k = ease(13, dt);
     centre.x += ((p.x + e.x) / 2 - centre.x) * k;
     centre.z += ((p.z + e.z) / 2 - centre.z) * k;
     centre.y +=
-      (1.06 +
+      ((highGuard?1.32:1.08) +
         airMax * 0.46 +
         bossExtra * 0.56 +
         Math.abs(shoulder) * 0.1 -
@@ -198,11 +199,11 @@ export function director(camera) {
           clamp(
             fov * closer + pulse.punch + tension * 1.65 + introEase * 1.8,
             -0.85,
-            5.6,
+            shot>0?4.8:2.65,
           );
     camera.aspect = aspect;
     camera.lookAt(aim);
-    camera.rotateZ(reduced || settings.steady ? 0 : roll);
+    camera.rotateZ(reduced || settings.steady ? 0 : roll*.58);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
   }

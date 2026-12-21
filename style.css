@@ -1768,13 +1768,22 @@ html {
     width: 62px;
     height: 62px;
   }
+  .touchDevice #pad #launchBtn, .touchDevice #pad #ultBtn {
+    top: 0;
+    width: 62px;
+    height: 62px;
+    font-size: 12px;
+  }
+  .touchDevice #pad #launchBtn { left: 0; }
+  .touchDevice #pad #ultBtn { right: 0; }
   .touchDevice #pad button:first-child {
-    left: 66px;
+    left: 72px;
+    top: 10px;
   }
   .touchDevice #pad button:nth-child(2) {
     left: 8px;
   }
-  .touchDevice #pad button:last-child {
+  .touchDevice #pad button[data-act="attack"] {
     width: 78px;
     height: 78px;
     bottom: 0;
@@ -1782,7 +1791,7 @@ html {
   .touchDevice #pad svg {
     height: 25px;
   }
-  .touchDevice #pad button:last-child svg {
+  .touchDevice #pad button[data-act="attack"] svg {
     height: 30px;
   }
   .touchDevice #lesson {

@@ -1,6 +1,14 @@
-# 刃影 KAGE V8.0 ｜ 六道決鬥
+# 刃影 KAGE V9.0 ｜ 墨刃・戰國繪卷
 
-支援 WebGL 2 的瀏覽器可直接開啟「刃影.html」。網頁版解壓 Kage-web.zip 後，以靜態網站方式提供整個目錄。開發版在 Kage-source.zip，使用 Node.js 24 執行 `npm ci`、`npm run dev`。以 `npm run build` 重建 dist 及離線版。毋須登入，設定、通關記錄與連勝紀錄由瀏覽器在本機儲存，離線檔與不同網站的紀錄可能分開。
+支援 WebGL 2 的瀏覽器可直接開啟「刃影.html」。網頁版解壓 Kage-V9-Web.zip 後，以靜態網站方式提供整個目錄。開發版在 Kage-V9-Source.zip，使用 Node.js 24 執行 `npm ci`、`npm run dev`。以 `npm run build` 重建 dist 及離線版。毋須登入，設定、通關記錄與連勝紀錄由瀏覽器在本機儲存，離線檔與不同網站的紀錄可能分開。
+
+## 內建角色與動作
+
+[八人圖錄](Character-Roster.jpg) · [八方檢視](Character-360.jpg) · [攻防姿勢](Combat-Poses.jpg) · [六景圖卷](Environment-Showcase.jpg) · [實戰特效](VFX-Showcase.jpg) · [劍術奧義](Ultimate-Showcase.jpg)
+
+美術同動畫製作流程見 [Blender 指南](art/README.md)，測試範圍同限制見 [驗收報告](Performance-Report.md)。選角用完整模型，觸控裝置或低畫質實戰用精簡版，兩者保留相同 85 骨架。遊戲以原有動作判定結合 Blender 控制曲線、握柄及接地修正。實戰日常刀光跟隨武器，見切與奧義加入乾筆飛白。
+
+內建角色載入 `public/models` 的 GLB。每個角色的武器範圍、身高及持刀方式見 `animation/glb-profiles.js`。`glb-rig.js` 取樣動畫後，`animation/glb-fit.js` 會按當前姿勢修正頭頸、手腳、握柄及倒地衣料。格擋會限制武器的前伸距離。自訂 GLB 沿用通用匯入流程。
 
 ## V8.0 站姿與攻防
 
@@ -41,7 +49,7 @@
 | 生存模式 | 連戰，勝後補 20 體力，最多 120。每四勝提升一級難度，最高劍聖 |
 | 本地雙人 | 同一鍵盤，三盤兩勝。雙方起手都有刀柄金光，沒有網絡連線 |
 
-場地有夕陽神社、雨夜竹林、雪山古寺、月下城堡、秋楓庭園及燃燒城寨。各場沿用相同圓形木台與邊界，環境、天氣、照明和遠景有別。
+場地有落日千鳥居、暴雨竹海、雪嶺孤寺、月下芒原、紅葉枯山水及本能寺餘燼。各場沿用相同圓形木台與邊界，環境、天氣、照明和遠景有別。
 
 ## 四鍵操作
 
@@ -91,7 +99,9 @@ F2 或左上角調校掣開關面板。戰鬥會暫停並清除操作，關閉�
 
 ## 日後替換 GLB
 
-現有武士為程式生成嘅分節模型。calibration.js 提供身高與握刀對齊函式，未內置任意骨架自動重定向。以下步驟用於開發版，檔案必須有對應標記。
+內建模型的武器以局部 +Z 軸指向刀尖，使用 `KageWeaponR` 和可選的 `KageWeaponL` 節點。替換內建模型時要核對骨骼命名、原始比例、蒙皮材質及握點。外部模型可在選角畫面匯入，骨骼和動畫能否配合視檔案而定。
+
+以下步驟只適用於程序生成的後備模型與判定骨架。calibration.js 提供身高與握刀對齊函式，檔案必須有對應標記。
 
 ### 只換武器
 
@@ -115,7 +125,7 @@ const syncSword = bindSword(actor, rig);
 
 3. 用新骨架動作取代 actor.pose 內舊身體及刀柄解算。每幀先更新骨架動畫、手臂 IK 同 actor.root，再呼叫 syncSword()，最後更新刀光。函式返回刀柄縮放倍率，應接近 1。若跳動，請固定兩掌距離及 EdgeSide 朝向。將 actor.arms[i].foot 改指新腳骨，角色比例滑桿要接駁新骨架。蒙皮殘影需另外凍結骨骼矩陣，現有殘影只儲存分節網格變換。
 4. 同時更新 collision.js 的 rigs 及 sample，使判定骨架用同一套動作、時間、身高及刀柄校正。每個模擬步都要更新骨架世界矩陣。用 spatial-test.mjs 比對刀根、刀尖、前後手及頭部嘅世界座標，再用 F2 核對實際接觸部位。
-5. 用 GLTFLoader 載入時可先用 npm run dev 驗證網頁版。offline.mjs 目前只封裝 JS、CSS 同字體，新增外部 GLB 後，離線版須把模型嵌入或擴充封裝器。換模後的動畫、蒙皮及不同武器尺寸要另行試玩。
+5. 用 GLTFLoader 載入時可先用 npm run dev 驗證網頁版。offline.mjs 封裝 JS、CSS、字體、public/models 目錄內的 GLB、Draco 解碼器及環境光貼圖。換模後的動畫、蒙皮及不同武器尺寸要另行試玩。
 
 以上握點適用於雙手單刀。bladeProfiles 按 hero 排列，白鶴與不動的 start 分別為 0.68 與 0.45，對應金屬刃起點。影鴉兩個握點 Y 均為 0，要分別綁定 sword 與 second.sword，再核對副刀的 EdgeBase、Tip 及第四段碰撞。重裝共用赤鬼、白鶴、不動的比例，輕裝共用雪月、影鴉、無心的比例。換模亦要同步 mirrorActor 同角對手。
 
@@ -125,4 +135,6 @@ const syncSword = bindSword(actor, rig);
 
 先建置，再執行 `npm run check:browser`，需要本機 Chrome。可另用 `URL=http://localhost:5173 node v7-browser.mjs` 測試開發版。定時測試採用可控畫面時鐘，不能用來推算實機幀率。
 
-六人使用兩套分節角色骨架與程序動畫。服飾、武器及碰撞採近似解算，極端比例或近距離仍可能穿插。音效採即時合成，故事以文字演出。未驗證外部 GLB、實體手機、實體手掣、多人鍵盤防鬼鍵及長時間熱機表現。單一 JS 檔超過 Vite 的 500 kB 提示門檻，以便同時封裝單檔離線版。
+啟動 `npm run dev` 後，在另一個終端執行 `npm run check:glb`。預設連接 http://localhost:5173/，可用環境變數 `URL` 指定開發伺服器。測試以 Chrome 載入八個內建模型，每個角色取樣 19 種動作，每種 49 幀，另測近距離備戰、擋刀和後退。攻擊採用各角色的基礎出招時間。執行 `npm run check:mobile` 可用 Chrome 模擬手機觸控。
+
+內建 GLB 共用動作資料，判定採用程序骨架。服飾、武器及碰撞採近似解算，極端比例或近距離仍可能穿插。音效採即時合成，故事以文字演出。未驗證外部 GLB、實體手機、實體手掣、多人鍵盤防鬼鍵及長時間熱機表現。單一 JS 檔超過 Vite 的 500 kB 提示門檻，以便同時封裝單檔離線版。

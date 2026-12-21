@@ -4,3 +4,9 @@
 - Human Motion-Capture Skeletal Animations: Mixamo (Adobe)
 - Environment Lighting HDRI (spruit_sunrise): Poly Haven (CC0)
 - Draco Geometry Compression Decoder: Google Draco / Three.js (Apache-2.0 / MIT)
+
+Head topology and male age targets adapted from MakeHuman (hm08).
+https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data
+3dobjs/base.obj, targets/macrodetails/asian-male-young.target, asian-male-old.target
+CC0, explicitly released September 2020.
+Original target copyright 2014 Manuel Bastioni. Copyright 2020 Data Collection AB, Joel Palmius and Jonas Hauquier.

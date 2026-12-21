@@ -1,10 +1,11 @@
+import {createFitter} from "./animation/glb-fit.js";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 
 const dracoLoader = new DRACOLoader();
-dracoLoader.setDecoderPath("./draco/");
+dracoLoader.setDecoderPath(globalThis.__KAGE_DRACO__ || "./draco/");
 if (typeof location !== "undefined" && location.protocol !== "file:") {
   dracoLoader.preload();
 }
@@ -94,7 +95,7 @@ const BONE_PATTERNS = {
 function findHumanoidBones(root) {
   const all = [];
   root.traverse((o) => {
-    if (o.isBone) all.push(o);
+    if (o.isBone && !/Twist$|Heel$/.test(o.name)) all.push(o);
   });
   const map = {};
   const isLeft = (n) => /left|(^|[._-])l([._-]|$)/i.test(n);
@@ -108,6 +109,8 @@ function findHumanoidBones(root) {
         const n = b.name.replace(/^.*:/, "");
         if (wantL && !isLeft(n)) return false;
         if (wantR && !isRight(n)) return false;
+        if (key.endsWith("LowerLeg") && /up_?leg|thigh/i.test(n)) return false;
+        if (key.endsWith("UpperArm") && /fore_?arm|lower_?arm/i.test(n)) return false;
         return rx.test(b.name) || rx.test(n);
       }) || null;
   }
@@ -283,7 +286,7 @@ function buildMixerController(clone, animations, bones, wrapper, opts = {}) {
   const actSlashAirCleave = pickAct("slashaircleave", "slashoverhead", "slashdiagr");
   const actThrustLunge = pickAct("thrustlunge", "slashdiagr");
   const actBashKick = pickAct("bashkick", "kick", "slashdiagr");
-  const actDodgeDash = pickAct("dodgedash", "bigjump", "swordrun");
+  const actDodgeDash = opts.builtin ? actWalk : pickAct("dodgedash", "bigjump", "swordrun");
   const actLanding = pickAct("landing", "crouch");
   const actUltimate = pickAct("ultimateburst", "slashoverhead", "slashdiagr");
   const actDeathblow = pickAct("deathblowexec", "thrustlunge", "slashdiagr");
@@ -303,7 +306,7 @@ function buildMixerController(clone, animations, bones, wrapper, opts = {}) {
   // Calibrate boots flush on floor y = 0 at Idle frame 0!
   mixer.update(0);
   clone.updateMatrixWorld(true);
-  if (bones.leftFoot && bones.rightFoot) {
+  if (!opts.builtin && bones.leftFoot && bones.rightFoot) {
     const lY = _pA.setFromMatrixPosition(bones.leftFoot.matrixWorld).y;
     const rY = _pB.setFromMatrixPosition(bones.rightFoot.matrixWorld).y;
     const soleY = Math.min(lY, rY) - 0.085;
@@ -323,7 +326,14 @@ function buildMixerController(clone, animations, bones, wrapper, opts = {}) {
   let guardBlend = 0;
   let strafeYaw = 0;
   let deathPitch = 0;
-  let lastStyleKey = "";
+  // The mixer skips identical key values. Restore its last unmodified pose
+  // before layering constraints so they cannot accumulate during hitstop.
+  const tracked = Object.values(bones).filter(Boolean).map(b=>[b,b.quaternion.clone()]);
+  for(const foot of [bones.leftFoot,bones.rightFoot]){
+    const toe=foot?.children.find(c=>c.isBone);
+    if(toe)tracked.push([toe,toe.quaternion.clone()]);
+  }
+  let initialized=false,prior,priorAge,priorTime;
 
   // Map EVERY Kage combat move to its own distinct animation clip & hit-frame timing!
   function resolveAttackSpec(style) {
@@ -393,12 +403,16 @@ function buildMixerController(clone, animations, bones, wrapper, opts = {}) {
   }
 
   return function syncMixer(s = {}, dt = 0.016, t = 0, menu = false) {
-    const stepDt = clamp(dt || 0.016, 0, 0.055);
+    const stepDt = clamp(dt, 0, 0.055);
+    if(initialized && !stepDt && s===prior && s.age===priorAge && t===priorTime)return false;
+    prior=s;priorAge=s.age;priorTime=t;
+    for(const [b,q] of tracked)b.quaternion.copy(q);
+    initialized=true;
     const target = new Map();
     const action = s?.action || "idle";
-    const moveFwd = s?.moveFwd ?? 0;
+    const moveFwd = s?.moveFwd ?? s.speed ?? 0;
     const moveSide = s?.moveSide ?? 0;
-    const rawSpeed = s?.speed ?? Math.hypot(moveFwd, moveSide);
+    const rawSpeed = Math.abs(s?.speed ?? Math.hypot(moveFwd, moveSide));
     const airborne = (s?.airY || 0) > 0.1;
 
     wrapper.position.set(0, 0, 0);
@@ -415,7 +429,7 @@ function buildMixerController(clone, animations, bones, wrapper, opts = {}) {
         actLanding.time = clamp((s.age || 0) * 1.15, 0, dur * 0.82);
         actLanding.setEffectiveTimeScale(0);
       }
-      deathPitch = lerp(deathPitch, -1.38, 1 - Math.exp(-7 * stepDt));
+      if (!opts.builtin) deathPitch = lerp(deathPitch, -1.38, 1 - Math.exp(-7 * stepDt));
       wrapper.rotation.x = deathPitch;
       wrapper.position.y = Math.sin(Math.abs(deathPitch)) * 0.14;
       setTargetWeights(target, stepDt, 14);
@@ -423,7 +437,7 @@ function buildMixerController(clone, animations, bones, wrapper, opts = {}) {
       deathPitch = 0;
       if (action === "attack") {
         const spec = resolveAttackSpec(s.style);
-        lastStyleKey = s.style || "cut";
+
         if (spec.act) {
           const clipDur = spec.act.getClip().duration;
           const normT = sampleAttackNormalized(s.age || 0, s.wind, s.total, spec);
@@ -435,6 +449,17 @@ function buildMixerController(clone, animations, bones, wrapper, opts = {}) {
       } else if (airborne && actFloating) {
         target.set(actFloating, 1);
         setTargetWeights(target, stepDt, 16);
+      } else if (action === "dodge" && opts.builtin) {
+        // The supplied Dodge_Dash is a full airborne somersault. Keep the
+        // game dash grounded and let its directional motion drive the torso.
+        const u=clamp(s.age/s.total,0,1);
+        const drive=Math.sin(Math.PI*u);
+        target.set(actCrouch,.32*drive);
+        target.set(actWalk,.68*drive);
+        target.set(actIdle,1-drive);
+        actWalk.setEffectiveTimeScale(s.dx<0?-1.9:1.9);
+        wantStrafeYaw=-(s.dz||0)*drive*.62;
+        setTargetWeights(target,stepDt,28);
       } else if (action === "dodge" && actDodgeDash) {
         const clipDur = actDodgeDash.getClip().duration;
         const u = clamp((s.age || 0) / Math.max(0.18, s.total || 0.34), 0, 1);
@@ -474,7 +499,7 @@ function buildMixerController(clone, animations, bones, wrapper, opts = {}) {
         } else {
           // Strafe hip turn: legs step toward travel vector while upper body counter-rotates to face enemy!
           wantStrafeYaw = clamp(
-            Math.atan2(moveSide, Math.abs(moveFwd) + 0.75) * (backpedaling ? -0.52 : 0.55),
+            Math.atan2(-moveSide, Math.abs(moveFwd) + 0.75) * (backpedaling ? -0.52 : 0.55),
             -0.44,
             0.44,
           );
@@ -507,6 +532,7 @@ function buildMixerController(clone, animations, bones, wrapper, opts = {}) {
     }
 
     mixer.update(stepDt);
+    for(const [b,q] of tracked)q.copy(b.quaternion);
 
     // Smooth 8-way hip strafe angle + upper-spine counter-rotation so warrior eyes stay locked on target!
     strafeYaw = lerp(strafeYaw, wantStrafeYaw, 1 - Math.exp(-12 * stepDt));
@@ -522,6 +548,7 @@ function buildMixerController(clone, animations, bones, wrapper, opts = {}) {
       }
     }
 
+    if(opts.builtin)return;
     // Smooth Upper-Body Weapon-Carry Stance Layer (locks Giant Odachi onto right shoulder in Idle & Walk!)
     stanceBlend = lerp(stanceBlend, wantStance, 1 - Math.exp(-15 * stepDt));
     if (stanceBlend > 0.01) {
@@ -557,7 +584,9 @@ function buildMixerController(clone, animations, bones, wrapper, opts = {}) {
   };
 }
 
+const fabricMaps = new Map();
 export function attachGLBSkin(actor, sourceAsset, opts = {}) {
+  if(opts.builtin && !opts.animations?.length)throw new Error("Missing samurai clips");
   detachGLBSkin(actor);
   const sourceScene = sourceAsset?.scene || sourceAsset;
   const animations = opts.animations || sourceAsset?.animations || [];
@@ -577,23 +606,39 @@ export function attachGLBSkin(actor, sourceAsset, opts = {}) {
 
   // Normalize body height cleanly to match hero/boss stature
   clone.updateMatrixWorld(true);
+  const bones = findHumanoidBones(clone);
   const box = new T.Box3().setFromObject(clone);
   const rawHeight = Math.max(0.2, box.max.y - box.min.y);
   const targetHeight = opts.height || 1.84;
-  const s = targetHeight / rawHeight;
+  // Ribbons, horns and capes must not offset the root or shrink the body.
+  const s = opts.builtin ? targetHeight / 1.90 : targetHeight / rawHeight;
   clone.scale.setScalar(s);
   clone.position.set(
     -((box.min.x + box.max.x) * 0.5) * s,
     -box.min.y * s,
     -((box.min.z + box.max.z) * 0.5) * s,
   );
+  if(opts.builtin){
+    clone.position.set(0,0,0);
+
+    clone.updateMatrixWorld(true);
+  }
   if (opts.flipFacing) clone.rotation.y = Math.PI;
 
+  // The glTF exporter splits geometry by material. All pieces with the same
+  // joint ordering and inverse binds can reference a single GPU bone texture.
+  const palettes=new Map();
   const glbMats = [];
   const processNode = (rootObj) => {
     if (!rootObj) return;
     rootObj.traverse((o) => {
       if (o.isMesh) {
+        if(opts.builtin && o.isSkinnedMesh){
+          const key=o.skeleton.boneInverses;
+          if(!palettes.has(key))palettes.set(key,o.skeleton);
+          const common=palettes.get(key);
+          if(common.bones.length===o.skeleton.bones.length && common.bones.every((bone,i)=>bone===o.skeleton.bones[i]))o.skeleton=common;
+        }
         o.castShadow = true;
         o.receiveShadow = true;
         o.frustumCulled = false;
@@ -601,7 +646,37 @@ export function attachGLBSkin(actor, sourceAsset, opts = {}) {
         ms.forEach((m) => {
           if (m) {
             const hasPBR = !!(m.map || m.normalMap || m.roughnessMap);
-            enhanceGLBMaterial(m, hasPBR);
+            if(opts.builtin && o.geometry.attributes.color){
+              m.side=T.DoubleSide;
+              if(m.name==="Silk")for(const prop of ["map","normalMap","roughnessMap","aoMap"]){
+                if(!m[prop])continue;
+                if(!fabricMaps.has(prop))fabricMaps.set(prop,m[prop]);
+                m[prop]=fabricMaps.get(prop);
+              }
+              if(!m.userData.kageInkRim){
+                m.userData.kageInkRim=true;
+                const isSkin=m.name==="Skin";
+                const rimPow=isSkin?"4.2":"2.8";
+                const rimAmt=isSkin?"0.16":"0.46";
+                const rimTint=opts.boss?(opts.file==="boss_kensei"?"vec3(0.42,0.88,1.15)":"vec3(1.18,0.34,0.12)"):"vec3(1.06,0.92,0.78)";
+                m.onBeforeCompile=(shader)=>{
+                  shader.fragmentShader=shader.fragmentShader.replace(
+                    "#include <dithering_fragment>",
+                    `{
+                      vec3 kN = normalize(normal);
+                      vec3 kV = normalize(vViewPosition);
+                      float kRim = pow(1.0 - max(dot(kN, kV), 0.0), ${rimPow});
+                      float kInk = smoothstep(0.0, 0.35, dot(kN, kV));
+                      gl_FragColor.rgb *= mix(0.84, 1.0, kInk);
+                      gl_FragColor.rgb += ${rimTint} * kRim * ${rimAmt};
+                    }
+                    #include <dithering_fragment>`
+                  );
+                };
+                m.needsUpdate=true;
+              }
+              m.userData.kageStyled=true;
+            } else enhanceGLBMaterial(m, hasPBR);
             glbMats.push(m);
           }
         });
@@ -613,8 +688,11 @@ export function attachGLBSkin(actor, sourceAsset, opts = {}) {
   processNode(weaponL);
   processNode(scabbardMesh);
 
-  const bones = findHumanoidBones(clone);
-
+  const equipment=new T.Group();
+  if(opts.builtin){
+    equipment.name="Equipment";
+    for(const part of [weaponR,weaponL,scabbardMesh])if(part)equipment.add(part);
+  }
   // Mount primary right-hand weapon (Odachi / Katana / Kodachi / Yari / Naginata / Iai)
   let bladeBaseR = null,
     bladeTipR = null;
@@ -625,7 +703,7 @@ export function attachGLBSkin(actor, sourceAsset, opts = {}) {
       rotation: [-168.3, 84, -0.8],
       scale: 1.0,
     };
-    mountOnBone(weaponR, bones.rightHand, wp);
+    if(!opts.builtin)mountOnBone(weaponR, bones.rightHand, wp);
     const [b0, b1] = opts.bladeRangeR || [0.06, 0.96];
     bladeBaseR = new T.Object3D();
     bladeBaseR.position.set(0, 0, b0);
@@ -644,7 +722,7 @@ export function attachGLBSkin(actor, sourceAsset, opts = {}) {
       rotation: [12, -84, 178],
       scale: 1.0,
     };
-    mountOnBone(weaponL, bones.leftHand, wpL);
+    if(!opts.builtin)mountOnBone(weaponL, bones.leftHand, wpL);
     if (opts.bladeRangeL) {
       const [b0, b1] = opts.bladeRangeL;
       bladeBaseL = new T.Object3D();
@@ -657,7 +735,7 @@ export function attachGLBSkin(actor, sourceAsset, opts = {}) {
   }
 
   // Mount waist / back scabbard
-  if (scabbardMesh) {
+  if (scabbardMesh && !opts.builtin) {
     const scBone =
       opts.scabbardBone === "chest" ? bones.chest || bones.spine : bones.hips;
     if (scBone) {
@@ -687,11 +765,17 @@ export function attachGLBSkin(actor, sourceAsset, opts = {}) {
   const gloves = actor.sword?.getObjectByName("Gloves");
   if (gloves) gloves.visible = false;
 
-  actor.root.add(wrapper);
+
 
   let sync;
   if (animations.length > 0) {
-    sync = buildMixerController(clone, animations, bones, wrapper, opts);
+    const fit=opts.builtin && createFitter(actor,clone,bones,wrapper,opts,weaponR,weaponL,scabbardMesh);
+    const mixer = buildMixerController(clone, animations, bones, wrapper, opts);
+    sync = fit ? (s,dt,t,menu,p)=>{
+      if(mixer(s,dt,t,menu)===false)return;
+      fit(s,p,menu,t,Math.min(dt ?? .016,.055));
+    } : mixer;
+    if(fit)sync.dispose=fit.dispose;
   } else {
     // Fallback: Real-time IK bone-aiming retargeter for static T-pose user-dropped GLBs
     const restQuats = new Map();
@@ -793,7 +877,12 @@ export function attachGLBSkin(actor, sourceAsset, opts = {}) {
     };
   }
 
+  actor.root.add(wrapper);
+  if(opts.builtin)actor.root.add(equipment);
   actor.glbSkin = {
+    equipment,
+    grip:weaponR,
+    bladeTip:bladeTipR,
     wrapper,
     bones,
     glbMats,
@@ -824,7 +913,13 @@ export function attachGLBSkin(actor, sourceAsset, opts = {}) {
 export function detachGLBSkin(actor) {
   if (!actor?.glbSkin) return;
   const { wrapper, hiddenOriginals } = actor.glbSkin;
-  actor.root.remove(wrapper);
+  if(actor.glbSkin.builtin){
+    const palettes=new Set();
+    wrapper.traverse(o=>{if(o.isSkinnedMesh)palettes.add(o.skeleton)});
+    for(const skeleton of palettes)skeleton.dispose();
+    actor.glbSkin.sync.dispose?.();
+  }
+  actor.root.remove(wrapper, actor.glbSkin.equipment);
   for (const child of hiddenOriginals) child.visible = true;
   const gloves = actor.sword?.getObjectByName("Gloves");
   if (gloves) gloves.visible = true;
@@ -847,7 +942,7 @@ export async function loadSharedAnims() {
   if (sharedAnimsPromise) return sharedAnimsPromise;
   sharedAnimsPromise = loadBuiltinGLB("samurai_anims")
     .then((res) => res.animations || [])
-    .catch(() => []);
+    .catch(err => {sharedAnimsPromise=null;throw err});
   return sharedAnimsPromise;
 }
 
@@ -875,6 +970,7 @@ export async function loadBuiltinGLB(name) {
       reject,
     );
   });
+  promise.catch(()=>cache.delete(name));
   cache.set(name, promise);
   return promise;
 }

@@ -158,6 +158,7 @@ function enter(f, action, total = 0) {
   f.still = 0;
   f.bindCut = false;
   f.bound = false;
+  f.guardLimit = 0;
   f.swung = false;
   f.contact = null;
   f.action = action;
@@ -1286,7 +1287,12 @@ export class Duel {
     let blocking = b.action === "block" && b.age <= b.w.guard && front(b, a);
     let perfect =
       (evading && b.age < 0.155) || (blocking && b.age <= b.w.perfect);
+    // Record the defender's near surface at impact, before recoil moves either actor.
+    const guardLimit = blocking && a.style !== "bash"
+      ? Math.max(0.36, distance(a, b) - 0.32 * b.bossScale)
+      : 0;
     if (perfect) {
+      a.guardLimit = guardLimit;
       b.deflect = blocking ? 0.22 : 0;
       b.deflectDir = a.style === "reverse" || a.style === "retreat" ? -1 : 1;
       b.power = 1.85;
@@ -1311,7 +1317,7 @@ export class Duel {
         enter(b, "idle");
         b.contact = defence;
       } else if (!b.passing) b.total = Math.min(b.total, b.age + 0.155);
-      if (a.perilous && perfect) {
+      if (contact.perilous) {
         // Perfect Dodge / Parry against a Red "危" Perilous Boss attack punishes heavily!
         a.posture = Math.min(99, a.posture + 36);
         addKi(b, 20);
@@ -1352,6 +1358,7 @@ export class Duel {
         push(b, a, 5.4, hit);
         this.emit("guardBreak", a, b);
       } else {
+        a.guardLimit = guardLimit;
         if (a.style !== "bash") a.bound = a.age;
         b.guardAge = 0;
         b.guardForce = a.style === "bash" ? 1.38 : a.id ? 0.88 : 1.16;

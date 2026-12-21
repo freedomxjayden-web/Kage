@@ -81,12 +81,12 @@ export const roster = [
   hero,
 }));
 export const fields = [
-  "夕陽神社",
-  "雨夜竹林",
-  "雪山古寺",
-  "月下城堡",
-  "秋楓庭園",
-  "燃燒城寨",
+  "落日千鳥居",
+  "暴雨竹海",
+  "雪嶺孤寺",
+  "月下芒原",
+  "紅葉枯山水",
+  "本能寺餘燼",
 ];
 export const chapters = [
   [
