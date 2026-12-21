@@ -1571,60 +1571,50 @@ function torso(root, H, hero) {
       );
     }
   }
-  // Sleek character-specific neck silhouette
+  // Sleek slender neck silhouette (liberated neckline — zero bloated turtle-neck collar!)
   if (H) {
     b.shell(
       hero === 3 ? 0xd9d4c7 : hero === 4 ? 0x26382b : iron,
       [
-        [0.49, 0.118, 0.114, 0, 0, 0.75],
-        [0.525, 0.132, 0.122, 0, 0, 0.92],
-        [0.562, 0.105, 0.102, 0, 0, 0.82],
+        [0.495, 0.088, 0.086, 0, 0, 0.78],
+        [0.54, 0.092, 0.088, 0, 0, 0.92],
+        [0.585, 0.072, 0.072, 0, 0, 0.82],
       ],
       32,
       1,
     );
-    b.trim(trimAccent, 0.525, 0.134, 0.124, 0.004);
+    b.trim(trimAccent, 0.54, 0.094, 0.09, 0.0035);
   } else {
     b.shell(
-      hero === 2 ? 0x161422 : hero === 5 ? 0x252830 : navy,
+      hero === 2 ? 0x161422 : hero === 5 ? 0x222530 : navy,
       [
-        [0.495, 0.098, 0.098, 0, 0, 0.65],
-        [0.532, 0.118, 0.112, 0, 0, 0.82],
-        [0.568, 0.092, 0.094, 0, 0, 0.7],
+        [0.5, 0.076, 0.076, 0, 0, 0.68],
+        [0.545, 0.086, 0.082, 0, 0, 0.85],
+        [0.59, 0.068, 0.07, 0, 0, 0.72],
       ],
       36,
       0,
-      ([x, y, z, a], t) => [x, y + 0.011 * sin(t * 3) - 0.014 * cos(t), z, a],
+      ([x, y, z, a], t) => [x, y + 0.008 * sin(t * 3) - 0.01 * cos(t), z, a],
     );
   }
-  // Layered collar, silk piping and a tied throat guard.
-  b.shell(
-    plateColor,
-    [
-      [0.44, 0.092, 0.094],
-      [0.524, 0.119, 0.11],
-      [0.581, 0.092, 0.093],
-      [0.59, 0.068, 0.072],
-    ],
-    32,
-  );
+  // Crisp tailored standing lapel trim (removed thick pillow throat collar!)
   for (let f of [-1, 1]) {
     b.stroke(
       trimBright,
       [
-        [f * 0.105, 0.504, 0],
-        [f * 0.081, 0.503, 0.092],
-        [f * 0.012, 0.411, 0.142],
-        [-f * 0.031, 0.386, 0.146],
+        [f * 0.088, 0.52, 0],
+        [f * 0.072, 0.51, 0.085],
+        [f * 0.012, 0.415, 0.138],
+        [-f * 0.028, 0.386, 0.142],
       ],
-      [0.006, 0.008, 0.007, 0.002],
+      [0.005, 0.0065, 0.0055, 0.002],
       7,
       1,
     );
   }
   const body = b.finish(),
     head = face(body, H, hero);
-  // Dramatic windswept cloaks & haori mantles for ALL 6 warriors (cinema silhouette!)
+  // Multi-layer windswept flowing samurai fabrics (long billowing Haori mantle + twin fluttering silk scarf/obi ribbons!)
   const tails = [];
   {
     const capeBase =
@@ -1639,33 +1629,81 @@ function torso(root, H, hero) {
               : H
                 ? 0x6b1117
                 : 0x1a263e;
-    const isCloak = hero !== 4;
-    const ribbon = new Carve(body, 0, H ? 0.515 : 0.535, -0.115);
-    ribbon.grid(10, 26, capeBase, (u, v, i) => [
+    // 1. Long wide billowing Haori / War-Mantle cascading gracefully down the back
+    const mantle = new Carve(body, 0, H ? 0.515 : 0.535, -0.115);
+    mantle.grid(10, 26, capeBase, (u, v, i) => [
       u - 0.5,
       0,
       -v,
-      (isCloak ? 0.8 : 0.88) + 0.16 * sin(u * 7),
+      0.84 + 0.16 * sin(u * 7),
       i === 1 || i === 9
         ? trimBright
         : i === 0 || i === 10
           ? trimAccent
           : undefined,
     ]);
-    const obj = ribbon.finish(),
-      geo = obj.children[0].geometry;
-    obj.children[0].frustumCulled = false;
-    tails.push({ obj, geo, cloak: isCloak });
+    const mObj = mantle.finish(),
+      mGeo = mObj.children[0].geometry;
+    mObj.children[0].frustumCulled = false;
+    tails.push({
+      obj: mObj,
+      geo: mGeo,
+      cloak: true,
+      width: 0.34,
+      len: 1.32,
+      phase: 0,
+      side: 0,
+    });
+    // 2. Twin long windswept silk ribbons / scarf tails fluttering independently in the mountain breeze!
+    const ribbonCol =
+      hero === 5
+        ? 0x8f1414
+        : hero === 1
+          ? 0xdfe9f5
+          : hero === 2
+            ? 0x6244a8
+            : hero === 3
+              ? 0xf4f0e4
+              : hero === 4
+                ? 0xd6a038
+                : 0x9c1b18;
+    for (const sgn of [-1, 1]) {
+      const rCarve = new Carve(
+        body,
+        sgn * (H ? 0.11 : 0.085),
+        H ? 0.525 : 0.555,
+        -0.125,
+      );
+      rCarve.grid(10, 26, ribbonCol, (u, v, i) => [
+        u - 0.5,
+        0,
+        -v,
+        0.92 + 0.08 * sin(u * 6),
+        i === 0 || i === 10 ? trimBright : undefined,
+      ]);
+      const rObj = rCarve.finish(),
+        rGeo = rObj.children[0].geometry;
+      rObj.children[0].frustumCulled = false;
+      tails.push({
+        obj: rObj,
+        geo: rGeo,
+        cloak: false,
+        width: 0.075,
+        len: sgn > 0 ? 1.44 : 1.18,
+        phase: sgn > 0 ? 0.8 : 2.35,
+        side: sgn,
+      });
+    }
   }
-  // Per-hero 8-head athletic V-taper torso build (lean, tall, commanding — zero stubby toy silhouette!)
+  // Refined 8.8-head tall, slender, aristocratic V-taper swordmaster proportions (zero boxy/stocky silhouette!)
   const torsoBuild = [
-    [1.06, 1.04, 1.02], // 0 赤鬼: towering broad-shouldered warlord
-    [0.92, 1.06, 0.88], // 1 雪月: razor-lean agile wandering ronin
-    [0.88, 1.03, 0.84], // 2 影鴉: predatory sinewy shinobi
-    [0.9, 1.07, 0.86], // 3 白鶴: tall aristocratic silver lancer
-    [1.09, 1.02, 1.05], // 4 不動: massive broad-chested temple guardian
-    [0.92, 1.06, 0.88], // 5 無心: tall poised swordmaster
-  ][hero] || [1, 1, 1];
+    [0.98, 1.07, 0.92], // 0 赤鬼: tall commanding warlord
+    [0.84, 1.08, 0.80], // 1 雪月: razor-slender ethereal wandering ronin
+    [0.82, 1.06, 0.78], // 2 影鴉: lithe shadowy shinobi blade
+    [0.85, 1.09, 0.80], // 3 白鶴: tall aristocratic imperial lancer
+    [1.0, 1.05, 0.94], // 4 不動: stately upright temple guardian
+    [0.84, 1.09, 0.80], // 5 無心: tall Vergil-like poised swordmaster
+  ][hero] || [0.9, 1.07, 0.85];
   for (let part of body.children)
     if (part.isMesh) part.scale.set(...torsoBuild);
   const waist = belt.finish();
@@ -2438,14 +2476,14 @@ export function warrior(
           bm.emissive.setRGB(blood * 0.24, blood * 0.01, blood * 0.015);
       }
     }
-    // Heroic 8-head cinema proportions (smaller sleek head, broader shoulders, calibrated leg reach)
+    // Heroic 8.8-head graceful anime swordmaster proportions (slender, elongated legs, noble smaller head)
     const heroScale = [
-      [1.02, 0.88, 1.06, 1.01], // 0 赤鬼: towering Sengoku demon warlord
-      [1.0, 0.87, 1.0, 1.02], // 1 雪月: tall razor-lean wandering ronin
-      [0.985, 0.86, 0.94, 1.02], // 2 影鴉: agile predatory assassin
-      [1.03, 0.86, 0.94, 1.04], // 3 白鶴: tall aristocratic silver lancer
-      [1.02, 0.89, 1.07, 1.0], // 4 不動: massive grounded temple guardian
-      [1.01, 0.87, 0.98, 1.03], // 5 無心: tall lethal iai master
+      [1.03, 0.85, 1.02, 1.04], // 0 赤鬼: tall commanding warlord
+      [1.01, 0.84, 0.94, 1.06], // 1 雪月: razor-slender ethereal wandering ronin
+      [0.99, 0.84, 0.96, 1.05], // 2 影鴉: lithe agile assassin
+      [1.04, 0.83, 0.92, 1.07], // 3 白鶴: tall aristocratic silver lancer
+      [1.03, 0.86, 1.03, 1.03], // 4 不動: stately upright temple guardian
+      [1.02, 0.84, 0.96, 1.07], // 5 無心: tall Vergil-like iai master
     ][hero] || [1, 1, 1, 1];
     const width = settings["shoulder" + id] * heroScale[2],
       leg = settings["legs" + id] * heroScale[3],
@@ -2519,41 +2557,46 @@ export function warrior(
     );
     clothFrame++;
     const recomputeNormals = (clothFrame & 1) === 0 || menu;
-    tails.forEach(({ obj, geo, cloak }) => {
+    tails.forEach(({ obj, geo, cloak, width = 0.28, len = 1.24, phase = 0, side = 0 }) => {
+      const breeze = 0.24 + 0.14 * sin(t * 1.35 + phase);
       obj.rotation.y =
-        (menu ? (cloak ? -0.35 : -0.78) : -0.08) + up * 0.42 + whip * 0.36;
+        (menu ? (cloak ? -0.28 : -0.58 + side * 0.24) : side * 0.18) +
+        up * 0.44 +
+        whip * (cloak ? 0.36 : 0.52);
       let pos = geo.attributes.position;
       for (let j = 0; j <= 26; j++) {
         let v = j / 26,
-          taper = cloak ? 1 + 0.48 * v : 1 - 0.42 * v,
+          taper = cloak ? 1 + 0.62 * v : 1 - 0.55 * v,
           angle =
-            (cloak ? 0.08 : 0.72) +
-            (cloak ? 0.24 : 0.26) * sin(v * 6.5 - 3.2 * t) +
-            whip * 0.32 * v;
+            (cloak ? 0.06 : 0.55) +
+            (cloak ? 0.28 : 0.42) * sin(v * 6.2 - 3.0 * t + phase) +
+            whip * 0.35 * v;
         const inertia = v * v;
-        const clothWave = sin(v * 8.5 - 4.2 * t) * 0.065 * v;
+        const clothWave = sin(v * 7.8 - 3.8 * t + phase) * (cloak ? 0.085 : 0.12) * v;
+        const liftFlow = (breeze + Math.max(0, drag) * 0.45) * inertia;
         for (let i = 0; i <= 10; i++) {
           const u = i / 10 - 0.5,
-            b = u * (cloak ? 0.26 : 0.13) * taper;
-          const drapeFold = cloak ? Math.cos(u * PI * 3.5) * 0.034 * v : 0;
+            b = u * width * taper;
+          const drapeFold = cloak ? Math.cos(u * PI * 4.0) * 0.038 * v : 0;
           let l =
-            v * (cloak ? 1.02 : 1.18) * (1 + drag * (cloak ? 0.18 : 0.24)) -
-            Math.pow(v, 11) * 0.09 * Math.abs(u + 0.12);
+            v * len * (1 + drag * (cloak ? 0.18 : 0.28)) -
+            Math.pow(v, 9) * 0.08 * Math.abs(u + 0.1);
           pos.setXYZ(
             j * 11 + i,
             b * cos(angle) +
-              l * (cloak ? 0.09 : 0.11) * Math.sin(2.8 * t - v * 4.4) +
-              whip * (cloak ? 0.3 : 0.38) * inertia,
+              side * 0.12 * v +
+              l * (cloak ? 0.14 : 0.22) * Math.sin(2.5 * t - v * 4.2 + phase) +
+              whip * (cloak ? 0.34 : 0.46) * inertia,
             b * sin(angle) +
               0.012 * sin(u * 9 + v * 5) -
-              l * (cloak ? 0.84 : 0.34) * (1 - drag * (cloak ? 0.32 : 0.42)) +
-              l * (cloak ? 0.12 : 0.14) * sin(t * 4.2 - v * 5.2) +
+              l * (cloak ? 0.82 : 0.44) * (1 - liftFlow * (cloak ? 0.58 : 0.72)) +
+              l * (cloak ? 0.14 : 0.18) * sin(t * 3.8 - v * 4.8 + phase) +
               clothWave +
               (hurt * 0.22 +
-                dodge * (cloak ? 0.16 : 0.24) +
-                drive * (cloak ? 0.14 : 0)) *
+                dodge * (cloak ? 0.18 : 0.28) +
+                drive * (cloak ? 0.16 : 0.22)) *
                 inertia,
-            -l * (cloak ? 0.52 + drag * 0.22 : 0.94) + drapeFold,
+            -l * (cloak ? 0.42 + liftFlow * 0.62 : 0.84 + liftFlow * 0.38) + drapeFold,
           );
         }
       }
@@ -2565,8 +2608,8 @@ export function warrior(
       const left = s.style === "follow" || s.style === "retreat";
       const twin = ["finisher", "special", "sweep", "thrust"].includes(s.style);
       const slash = left ? up : twin ? 0.82 * up : 0;
-      const guard = V(-0.37, 0.86 + breath + rise, 0.16).lerp(
-        V(-0.14, 1.02 + rise, 0.459),
+      const guard = V(-0.42, 0.95 + breath + rise, 0.24).lerp(
+        V(-0.18, 1.06 + rise, 0.46),
         block,
       );
       const backup = V(-0.88, -0.34, 0.16).lerp(V(0.58, 0.66, 0.48), block);
@@ -2687,8 +2730,8 @@ export function warrior(
       );
       thigh.scale.y *= leg;
       shin.scale.y *= leg;
-      thigh.scale.x = shin.scale.x = H ? 1.081 : 0.944;
-      thigh.scale.z = shin.scale.z = H ? 1.04 : 0.956;
+      thigh.scale.x = shin.scale.x = H ? 0.97 : 0.84;
+      thigh.scale.z = shin.scale.z = H ? 0.95 : 0.85;
       const shoulder = shoulders[i],
         hand =
           second && i === 0

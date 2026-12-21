@@ -10,12 +10,12 @@ export function skeleton(root, body, head, waist) {
   const pelvis = joint(root, "Pelvis"),
     spine = joint(pelvis, "Spine", 0.095),
     chest = joint(spine, "Chest", 0.135),
-    neck = joint(chest, "Neck", 0.335),
+    neck = joint(chest, "Neck", 0.348),
     shoulders = [joint(chest, "ClavicleL"), joint(chest, "ClavicleR")];
   chest.add(body);
   body.position.y = -0.23;
   neck.add(head);
-  head.position.set(0, 0.143, 0.015);
+  head.position.set(0, 0.166, 0.002);
   if (waist) pelvis.add(waist);
   function solve(p, menu, width, y, fallen) {
     const {
@@ -52,12 +52,12 @@ export function skeleton(root, body, head, waist) {
     const yaw = pelvisYaw + twist + stanceYaw;
     const look = -Math.min(1.1, Math.max(-1.1, yaw)) * 0.95;
     neck.rotation.set(-lean * 0.34, look * 0.54, -tilt * 0.34, "YXZ");
-    // Kurosawa killer gaze: tuck chin slightly down under brow/kasa brim instead of stiff chin-up stare
+    // Proud, composed swordmaster level gaze (zero hunched turtle-neck chin-tuck!)
     head.rotation.set(
-      0.105 -
-        lean * 0.18 +
+      -0.018 -
+        lean * 0.22 +
         (fallen ? -0.36 * hurt : 0) +
-        block * 0.038 +
+        block * 0.025 +
         dead * 0.66,
       look * 0.46,
       -tilt * 0.24 + 0.028 * stagger,

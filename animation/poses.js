@@ -7,13 +7,14 @@ const vec = (a) => new Vector3(...a);
 // Authentic Koryu Five Kamae (古流五構):
 // 0 赤鬼: Jōdan-no-kamae (上段火構) | 1 雪月: Chūdan Seigan (中段青眼構) | 2 影鴉: Waki-gamae (脇構藏鋒)
 // 3 白鶴: Chūdan Yari (長槍鎖喉構) | 4 不動: Hassō-no-kamae (八相橫截構) | 5 無心: Sheathed Iai (左腰真納刀構)
+// Expansive, upright, graceful Swordmaster Kamae (挺拔從容、大開大闔、零縮手縮腳!)
 const ready = [
-  [[-0.24, 1.38, 0.44], [-0.16, 0.76, 0.63], 0.28],
-  [[-0.08, 0.98, 0.46], [0.11, 0.32, 0.94], 0.08],
-  [[0.36, 0.94, 0.49], [0.52, 0.2, 0.83], 0.68],
-  [[-0.22, 0.97, 0.31], [0.16, 0.26, 0.95], 0.14],
-  [[-0.26, 1.07, 0.38], [0.58, 0.56, 0.59], 0.65],
-  [[0.23, 0.92, 0.43], [0.18, -0.22, -0.95], 0.38],
+  [[-0.26, 1.44, 0.44], [-0.22, 0.74, 0.64], 0.28], // 0 赤鬼: towering proud warlord Jōdan
+  [[-0.12, 1.03, 0.47], [0.16, 0.22, 0.96], 0.08], // 1 雪月: poised serene flowing Ronin blade
+  [[0.38, 1.0, 0.48], [0.51, 0.22, 0.83], 0.68], // 2 影鴉: sleek open assassin poise
+  [[-0.22, 1.06, 0.34], [0.18, 0.34, 0.92], 0.14], // 3 白鶴: tall aristocratic silver lancer
+  [[-0.28, 1.15, 0.4], [0.62, 0.56, 0.55], 0.65], // 4 不動: dignified open temple-guardian Hassō
+  [[0.25, 0.97, 0.42], [0.22, -0.26, -0.94], 0.38], // 5 無心: Vergil upright serene Iaido poise
 ];
 export function stance(hero, breath, sway, charge, menu) {
   const [hand, tip, roll] = ready[hero],
@@ -21,29 +22,29 @@ export function stance(hero, breath, sway, charge, menu) {
     blade = vec(tip);
   if (menu) {
     if (hero === 0) {
-      grip.set(-0.28, 1.36, 0.4);
-      blade.set(-0.34, 0.74, 0.58);
+      grip.set(-0.28, 1.44, 0.41);
+      blade.set(-0.36, 0.72, 0.59);
     } else if (hero === 1) {
-      grip.set(-0.1, 0.94, 0.44);
-      blade.set(0.32, 0.16, 0.93);
+      grip.set(-0.14, 0.98, 0.45);
+      blade.set(0.42, -0.06, 0.9);
     } else if (hero === 2) {
-      grip.set(0.34, 0.88, 0.46);
-      blade.set(0.66, 0.12, 0.74);
+      grip.set(0.36, 0.95, 0.45);
+      blade.set(0.68, 0.1, 0.73);
     } else if (hero === 3) {
-      grip.set(-0.22, 0.95, 0.3);
-      blade.set(0.28, 0.34, 0.9);
+      grip.set(-0.22, 1.05, 0.32);
+      blade.set(0.28, 0.42, 0.86);
     } else if (hero === 4) {
-      grip.set(-0.26, 1.05, 0.38);
-      blade.set(0.64, 0.54, 0.55);
+      grip.set(-0.28, 1.13, 0.39);
+      blade.set(0.66, 0.54, 0.52);
     } else if (hero === 5) {
-      grip.set(0.24, 0.89, 0.42);
-      blade.set(0.24, -0.3, -0.92);
+      grip.set(0.26, 0.95, 0.41);
+      blade.set(0.26, -0.3, -0.92);
     }
   }
-  grip.y += breath * 0.87 - charge * 0.058;
-  grip.z += sway * 0.6 + (hero === 5 ? charge * 0.042 : -charge * 0.034);
-  grip.x += sway * 0.28 - (hero === 5 ? 0 : charge * 0.044);
-  blade.y += breath * 0.33;
+  grip.y += breath * 0.76 - charge * 0.025;
+  grip.z += sway * 0.5 + (hero === 5 ? charge * 0.032 : -charge * 0.02);
+  grip.x += sway * 0.25 - (hero === 5 ? 0 : charge * 0.024);
+  blade.y += breath * 0.28;
   return { grip, blade, roll };
 }
 // Three grip keys in metres, then backswing and exit directions, edge roll

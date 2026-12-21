@@ -153,20 +153,20 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
     walk * (H ? 0.018 : 0.011) * sin(stride) +
     sway;
   const lean =
-    profile.lean * (1 - up * 0.72) * (1 - farStroll * 0.38) +
-    iaiCharge * 0.075 +
-    near * 0.05 +
-    closePressure * 0.038 +
-    (fwdVel > 0 ? fwdVel * 0.135 : fwdVel * 0.055) +
-    stopPulse * 0.044 +
-    fatigue * 0.055 +
-    breath * 0.62 +
+    profile.lean * (1 - up * 0.72) * (1 - farStroll * 0.55) +
+    iaiCharge * 0.022 +
+    near * 0.016 +
+    closePressure * 0.014 +
+    (fwdVel > 0 ? fwdVel * 0.072 : fwdVel * 0.025) +
+    stopPulse * 0.022 +
+    fatigue * 0.035 +
+    breath * 0.52 +
     linePose.lean +
     step.lean +
-    block * 0.082 +
-    tsuba * 0.19 -
+    block * 0.055 +
+    tsuba * 0.14 -
     recoil * 0.21 +
-    ring * 0.042 -
+    ring * 0.036 -
     hurt * 0.42 * (s.recoilZ ?? 1) -
     roar * 0.36 -
     juggled * 0.48 -
@@ -177,28 +177,28 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
     dead * 0.78;
   const hip =
     profile.hip +
-    farStroll * 0.038 -
-    iaiCharge * 0.078 -
-    near * 0.042 -
-    closePressure * 0.028 -
-    Math.abs(fwdVel) * 0.038 -
-    Math.abs(sideVel) * 0.028 -
-    stopPulse * 0.036 +
-    breath * 0.78 -
-    linePose.sink -
-    step.drop -
-    block * (H ? 0.118 : 0.098) -
-    tsuba * 0.145 -
-    recoil * 0.095 -
-    hurt * 0.14 -
-    guardBroken * 0.16 -
-    roar * 0.06 -
-    legHit * 0.15 -
+    farStroll * 0.022 -
+    iaiCharge * 0.026 -
+    near * 0.014 -
+    closePressure * 0.012 -
+    Math.abs(fwdVel) * 0.02 -
+    Math.abs(sideVel) * 0.015 -
+    stopPulse * 0.02 +
+    breath * 0.68 -
+    linePose.sink * 0.78 -
+    step.drop * 0.85 -
+    block * (H ? 0.072 : 0.062) -
+    tsuba * 0.105 -
+    recoil * 0.078 -
+    hurt * 0.13 -
+    guardBroken * 0.15 -
+    roar * 0.04 -
+    legHit * 0.14 -
     // True Namba-aruki & Suriashi level center-of-gravity (virtually zero bouncy head bob!)
-    walk * (H ? 0.0065 : 0.002) * cos(stride * 2) -
+    walk * (H ? 0.005 : 0.0015) * cos(stride * 2) -
     deadKneel * 0.26 -
     dead * 0.32 -
-    0.025 * fatigue;
+    0.018 * fatigue;
   const tilt =
     linePose.tilt +
     step.tilt -
@@ -363,7 +363,7 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
       V(0.37, 0.895, 0.45), // 2 影鴉: coiled low shinobi shadow burst
       V(-0.22, 1.08, 0.28), // 3 白鶴: tall poised crane step-back
       V(-0.19, 1.04, 0.43), // 4 不動: heavy low rock-stance slide
-      V(0.24, 0.85, 0.39), // 5 無心: composed minimal sheathed iai sidestep
+      V(0.26, 0.96, 0.44), // 5 無心: composed minimal sheathed iai sidestep
     ][hero] || V(0.2, 0.85, 0.3);
 
   const dodgeBlade =
