@@ -58,19 +58,41 @@ export function plant(f, dt, scale) {
     Math.hypot(t.x - f.feet[i].x, t.z - f.feet[i].z),
   );
   if (f.swingFoot < 0) {
-    // Commit the leading foot first. The other heel pushes from a fixed world point.
+    // Authentic Koryu Okuri-ashi (送足): advancing leads with front foot (1) then immediately pulls rear foot (0);
+    // retreating leads with rear foot (0) then immediately pulls front foot (1) — never crossing feet!
     const lead = back ? 0 : 1;
     const plantLead = pushOff && f.stepAttack !== f.attacks;
-    const i = plantLead ? lead : errors[0] > errors[1] ? 0 : 1;
+    const fwdMove = (f.vx || 0) * sy + (f.vz || 0) * cy;
+    const okuriLead =
+      f.action === "idle" && Math.abs(fwdMove) > 0.14
+        ? fwdMove > 0
+          ? 1
+          : 0
+        : -1;
+    const i = plantLead
+      ? lead
+      : okuriLead >= 0 && errors[okuriLead] > 0.115
+        ? okuriLead
+        : errors[0] > errors[1]
+          ? 0
+          : 1;
+    const followFoot = okuriLead >= 0 ? 1 - okuriLead : 1 - f.lastFoot;
     if (
       plantLead ||
-      errors[i] > (braced > 0.1 ? 0.067 : moving > 0.2 ? 0.15 : 0.11)
+      errors[i] > (braced > 0.1 ? 0.067 : moving > 0.2 ? 0.125 : 0.11) ||
+      (okuriLead >= 0 && f.lastFoot === okuriLead && errors[followFoot] > 0.105)
     ) {
       f.swingFoot = plantLead
         ? lead
-        : errors[1 - f.lastFoot] > 0.165
-          ? 1 - f.lastFoot
-          : i;
+        : okuriLead >= 0 &&
+            f.lastFoot === okuriLead &&
+            errors[followFoot] > 0.105
+          ? followFoot
+          : okuriLead >= 0 && errors[okuriLead] > 0.115
+            ? okuriLead
+            : errors[1 - f.lastFoot] > 0.165
+              ? 1 - f.lastFoot
+              : i;
       if (plantLead) f.stepAttack = f.attacks;
       f.stepDuration = plantLead ? Math.max(0.075, f.wind - f.age - 0.061) : 0;
       f.from = { ...f.feet[f.swingFoot] };
@@ -91,12 +113,12 @@ export function plant(f, dt, scale) {
       u = t * t * (3 - 2 * t);
     foot.x = a.x + (b.x - a.x) * u;
     foot.z = a.z + (b.z - a.z) * u;
-    // Authentic Samurai Suriashi (摺足): ultra-low gliding footwork while walking, decisive lift on lunges/cuts
+    // Authentic Koryu Suriashi (摺足): razor-low gliding sole skim while walking, decisive lift on lunges/cuts
     const stepPeak = braced
-      ? 0.018
+      ? 0.016
       : attack
         ? Math.min(0.112, 0.056 + moving * 0.014)
-        : Math.min(0.044, 0.02 + moving * 0.0085);
+        : Math.min(0.032, 0.014 + moving * 0.0065);
     foot.y = t === 1 ? 0 : Math.sin(Math.PI * t) * stepPeak;
     foot.yaw =
       a.yaw + Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw)) * u;

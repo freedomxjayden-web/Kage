@@ -46,7 +46,11 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
     : 0;
   const stopPulse =
     idleMove && s.stopPlant > 0 ? Math.sin(PI * (s.stopPlant / 0.18)) : 0;
-  // 3-tier distance vigilance: far poise -> mid standoff (near) -> close kill-zone pressure (closePressure)
+  // 3-tier distance vigilance: far cinematic stroll (>3.1m) -> mid standoff (near) -> close kill-zone pressure
+  const farStroll =
+    idleMove && Number.isFinite(s.gap)
+      ? smooth(clamp((s.gap - 3.05) / 0.85))
+      : 0;
   const near =
     idleMove && Number.isFinite(s.gap)
       ? smooth(clamp((3.1 - s.gap) / 1.35))
@@ -55,10 +59,16 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
     idleMove && Number.isFinite(s.gap)
       ? smooth(clamp((1.95 - s.gap) / 0.75))
       : 0;
-  // 6-school living idle micro-cadence (subtle organic weapon poise so nobody looks frozen like a statue)
+  // 6-school living idle micro-cadence & periodic anime master poise flourish (every ~5.4s when calm)
   const live = idleMove ? (1 - up) * (1 - walk * 0.5) : 0;
-  const microA = sin(t * (hero === 2 ? 2.4 : hero === 3 ? 1.8 : 1.15) + hero * 1.1) * live;
+  const microA =
+    sin(t * (hero === 2 ? 2.4 : hero === 3 ? 1.8 : 1.15) + hero * 1.1) * live;
   const microB = cos(t * (hero === 1 ? 1.6 : 0.92) + hero * 0.7) * live;
+  const fCycle = (t + hero * 1.37) % 5.4;
+  const flourish =
+    live && walk < 0.16 && fCycle < 1.1
+      ? Math.sin((PI * fCycle) / 1.1) * (1 - closePressure * 0.6)
+      : 0;
   const { block, deflect = 0, recoil, ring } = guardPose(s, H);
   const step = evade(s),
     dodge = step.plant;
@@ -88,22 +98,28 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
   const key = keyPose(hero, style);
   const linePose = actionLine(timeline, key, hero, menu);
   const profile = profiles[hero];
+  const deflectDir = s.deflectDir || 1;
   const pelvisYaw =
-    linePose.pelvisYaw + step.x * dodge * 0.24 + (step.passingTwist || 0);
+    linePose.pelvisYaw +
+    step.x * dodge * 0.24 +
+    (step.passingTwist || 0) +
+    deflect * 0.24 * deflectDir;
   const twist =
     linePose.twist +
     hurt * (s.recoilX || 0) * 0.38 +
-    deflect * 0.28 +
+    deflect * 0.38 * deflectDir +
     (step.passingTwist || 0) * 0.45;
+  // Authentic Namba-aruki (難波步行): locked hips & minimal torso counter-twist while walking!
   const stanceYaw =
     block * 0.42 -
     iaiCharge * 0.06 -
     near * 0.065 +
-    sideVel * 0.09 +
-    walk * 0.042 * sin(stride) +
+    farStroll * 0.09 +
+    sideVel * 0.075 +
+    walk * (H ? 0.018 : 0.011) * sin(stride) +
     sway;
   const lean =
-    profile.lean * (1 - up * 0.72) +
+    profile.lean * (1 - up * 0.72) * (1 - farStroll * 0.38) +
     iaiCharge * 0.075 +
     near * 0.05 +
     closePressure * 0.038 +
@@ -124,7 +140,8 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
     deadKneel * 0.24 +
     dead * 0.78;
   const hip =
-    profile.hip -
+    profile.hip +
+    farStroll * 0.038 -
     iaiCharge * 0.078 -
     near * 0.042 -
     closePressure * 0.028 -
@@ -140,7 +157,8 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
     hurt * 0.14 -
     guardBroken * 0.16 -
     legHit * 0.15 -
-    walk * (H ? 0.015 : 0.009) * cos(stride * 2) -
+    // True Namba-aruki & Suriashi level center-of-gravity (virtually zero bouncy head bob!)
+    walk * (H ? 0.0065 : 0.002) * cos(stride * 2) -
     deadKneel * 0.26 -
     dead * 0.32 -
     0.025 * fatigue;
@@ -148,6 +166,7 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
     linePose.tilt +
     step.tilt -
     sideVel * 0.125 -
+    deflect * 0.12 * deflectDir -
     hurt * 0.22 +
     0.058 * stagger +
     ring * 0.03 +
@@ -164,6 +183,7 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
   const lateral =
     linePose.lateral +
     sideVel * 0.045 +
+    deflect * 0.092 * deflectDir +
     step.x * step.burst * 0.118 +
     stagger * 0.03 +
     sway * 0.56;
@@ -171,7 +191,31 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
   const ready = stance(hero, breath, sway, iaiCharge, menu);
   let { grip, blade, roll } = ready;
   if (idleMove) {
-    // Living martial-arts weapon poise: responds to Suriashi walk inertia, stop-plant, proximity, and hero style
+    // 2-tier cinematic samurai transition: far confident anime stroll (>3.1m) -> lethal close Kamae (<3.0m)!
+    if (farStroll > 0.01) {
+      if (hero === 0) {
+        // 赤鬼: Warlord shoulder-carry swagger (肩扛大太刀) when strolling from afar!
+        grip.lerp(V(-0.28, 1.24, 0.34), farStroll);
+        blade.lerp(V(-0.34, 0.44, -0.83), farStroll);
+      } else if (hero === 1) {
+        // 雪月: Wandering Ronin relaxed Gedan trailing blade (下段垂刃漫步)
+        grip.lerp(V(-0.22, 0.86, 0.41), farStroll);
+        blade.lerp(V(-0.18, -0.34, 0.92), farStroll);
+      } else if (hero === 2) {
+        // 影鴉: Folded-wing low predator prowl
+        grip.lerp(V(0.38, 0.84, 0.38), farStroll);
+        blade.lerp(V(0.76, -0.22, 0.61), farStroll);
+      } else if (hero === 3) {
+        // 白鶴: Noble spearman high angled carry
+        grip.lerp(V(-0.24, 1.04, 0.28), farStroll);
+        blade.lerp(V(0.12, 0.54, 0.83), farStroll);
+      } else if (hero === 4) {
+        // 不動: Immovable monk diagonal temple march
+        grip.lerp(V(-0.24, 1.02, 0.36), farStroll);
+        blade.lerp(V(0.46, 0.68, 0.57), farStroll);
+      }
+    }
+    // Living martial-arts weapon poise: responds to Suriashi walk inertia, stop-plant, proximity, and hero flourish
     grip.z += fwdVel * 0.042 + near * 0.028 + closePressure * 0.018;
     grip.y -=
       near * 0.032 +
@@ -181,9 +225,24 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
     grip.x += sideVel * 0.032 + microA * (hero === 2 ? 0.018 : 0.008);
     blade.y -= near * 0.04 + Math.max(0, fwdVel) * 0.035 + stopPulse * 0.04;
     blade.x += sideVel * 0.045 + microB * (hero === 3 ? 0.032 : 0.016);
-    if (hero === 0) blade.y += microA * 0.024;
-    if (hero === 1) roll += microB * 0.055;
-    if (hero === 5) grip.x += iaiCharge * 0.02;
+    if (hero === 0) blade.y += microA * 0.024 - flourish * 0.045;
+    if (hero === 1) {
+      roll += microB * 0.055 + flourish * 0.26;
+      grip.y -= flourish * 0.016;
+    }
+    if (hero === 2) {
+      grip.x += flourish * 0.032;
+      blade.y -= flourish * 0.04;
+    }
+    if (hero === 3) {
+      // 白鶴 Seme spear-point micro circle probe
+      blade.x += Math.sin(fCycle * 5.7) * flourish * 0.045;
+      blade.y += Math.cos(fCycle * 5.7) * flourish * 0.035;
+    }
+    if (hero === 5) {
+      grip.x += iaiCharge * 0.02;
+      grip.z += flourish * 0.018; // Subtle thumb koiguchi readiness nudge
+    }
   }
   if (action === "attack") {
     const bind = s.bound ? up * smooth((age - s.bound) / 0.1) : 0;
@@ -207,7 +266,7 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
   }
 
   // 6 DISTINCT GUARD & DODGE POSES:
-  const guardGrip =
+  const guardGrip = (
     [
       V(-0.16, 1.018, 0.51), // 0 赤鬼: diagonal iron-wall brace
       V(-0.16, 1.04, 0.43), // 1 雪月: agile angled willow deflection
@@ -215,9 +274,10 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
       V(-0.14, 0.96, 0.42), // 3 白鶴: diagonal spear shaft parry
       V(-0.08, 1.02, 0.44), // 4 不動: broad central temple halberd barrier
       V(-0.04, 1.08, 0.45), // 5 無心: razor-clean upright vertical center parry
-    ][hero] || V(-0.04, 1.0, 0.44);
+    ][hero] || V(-0.04, 1.0, 0.44)
+  ).clone();
 
-  const guardBlade =
+  const guardBlade = (
     [
       V(0.63, 0.74, 0.29),
       V(0.56, 0.72, 0.42),
@@ -225,7 +285,38 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
       V(0.46, 0.78, 0.42),
       V(-0.52, 0.74, 0.42),
       V(0.55, 0.8, 0.25),
-    ][hero] || V(0.3, 0.86, 0.4);
+    ][hero] || V(0.3, 0.86, 0.4)
+  ).clone();
+
+  // Dynamic Directional Kenjutsu Defense (受流 Ukenagashi / 立刀截停 / 摺上 Suriage / 下段封線)
+  const threat = s.threatStyle || "";
+  if (block > 0.01 && threat) {
+    if (
+      threat === "finisher" ||
+      threat === "special" ||
+      (threat === "cut" && s.threatHero === 0)
+    ) {
+      // Ukenagashi (高架斜受流): raise hilt near temple & slant Shinogi ridge diagonally to shed overhead cleave!
+      guardGrip.y += 0.14;
+      guardGrip.z += 0.04;
+      guardBlade.lerp(V(0.84, 0.36, 0.41), 0.78);
+      roll += block * 0.58;
+    } else if (threat === "sweep" || threat === "reverse" || threat === "follow") {
+      // Tate-Uke (立刀鐵柱截停): lock blade upright vertical against horizontal slashes!
+      guardGrip.y -= 0.02;
+      guardBlade.lerp(V(0.14, 0.96, 0.24), 0.72);
+      roll += block * 0.35;
+    } else if (threat === "thrust") {
+      // Suriage (摺上斜撥): sweep blade across centerline outward-upward to deflect piercing thrust!
+      guardGrip.x += 0.09;
+      guardBlade.lerp(V(-0.68, 0.58, 0.45), 0.75);
+      roll -= block * 0.48;
+    } else if (threat === "dashCut" || threat === "retreat") {
+      // Gedan-Uke (下段封線): drop guard low to jam rising cuts!
+      guardGrip.y -= 0.11;
+      guardBlade.lerp(V(0.48, -0.32, 0.82), 0.68);
+    }
+  }
 
   const dodgeGrip =
     [
@@ -260,12 +351,14 @@ export function motion(t, s, H, menu, stride, hero = s.hero ?? (H ? 0 : 1)) {
     .lerp(V(0.92, 0.18, -0.35), guardBroken * 0.75)
     .lerp(V(0.951, -0.09, 0.17), dead);
 
-  grip.z -= recoil * 0.085 + ring * 0.015 - deflect * 0.09;
-  grip.y -= recoil * 0.046 - deflect * 0.08;
-  grip.x += deflect * 0.12;
-  blade.z -= recoil * 0.19 + ring * 0.068 - deflect * 0.16;
-  blade.y += deflect * 0.26;
-  blade.x += deflect * 0.22;
+  // Shinogi (鎬) roll presentation during block & sweeping Tai-sabaki Suriage parry arc!
+  roll += deflect * 0.72 * deflectDir;
+  grip.z -= recoil * 0.085 + ring * 0.015 - deflect * 0.11;
+  grip.y -= recoil * 0.046 - deflect * 0.13;
+  grip.x += deflect * 0.18 * deflectDir;
+  blade.z -= recoil * 0.19 + ring * 0.068 - deflect * 0.22;
+  blade.y += deflect * 0.34;
+  blade.x += deflect * 0.32 * deflectDir;
   grip.x += step.x * step.burst * 0.26;
   grip.z +=
     step.z * step.burst * 0.22 - (step.fwdDash || 0) * step.burst * 0.06;

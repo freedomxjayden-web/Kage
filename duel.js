@@ -663,6 +663,13 @@ export class Duel {
     if (f.chain <= 0) f.chainStep = 0;
     if (f.action === "idle" && f.posture > 0)
       f.posture = Math.max(0, f.posture - 15 * dt);
+    // Track opponent's live incoming strike direction so defense adapts via Ukenagashi / Tate-Uke / Suriage!
+    if (b.action === "attack" && !b.resolved && distance(f, b) < 3.6) {
+      f.threatStyle = b.style;
+      f.threatHero = b.hero;
+    } else if (f.action !== "block" && f.deflect <= 0) {
+      f.threatStyle = "";
+    }
     if (f.action === "tsuba") {
       f.tsubaSpark = (f.tsubaSpark || 0) - dt;
       if (f.slot === 0 && f.tsubaSpark <= 0) {
@@ -851,7 +858,8 @@ export class Duel {
     let perfect =
       (evading && b.age < 0.155) || (blocking && b.age <= b.w.perfect);
     if (perfect) {
-      b.deflect = blocking ? 0.19 : 0;
+      b.deflect = blocking ? 0.22 : 0;
+      b.deflectDir = a.style === "reverse" || a.style === "retreat" ? -1 : 1;
       b.power = 1.85;
       b.powerSource = blocking ? "parry" : "dodge";
       b.parries++;
