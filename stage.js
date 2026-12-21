@@ -484,7 +484,9 @@ export function trail(scene, actor) {
       tips[i].copy(tips[i - 1]);
       bases[i].copy(bases[i - 1]);
     }
-    if (actor.glbSkin?.getBladePoints) {
+    if (actor.offhand && actor.parentActor?.glbSkin?.getOffhandBladePoints) {
+      actor.parentActor.glbSkin.getOffhandBladePoints(bases[0], tips[0]);
+    } else if (actor.glbSkin?.getBladePoints) {
       actor.glbSkin.getBladePoints(bases[0], tips[0]);
     } else {
       actor.base.getWorldPosition(bases[0]);

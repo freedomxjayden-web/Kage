@@ -13,10 +13,9 @@ const loader = new GLTFLoader();
 loader.setDRACOLoader(dracoLoader);
 
 const cache = new Map();
+let sharedAnimsPromise = null;
 
-// Enhance PBR GLB materials:
-// - Authored PBR (with normalMap / roughnessMap / map) gets crisp anisotropy + restrained cinematic rim
-// - Flat untextured procedural GLBs get stronger Chiaroscuro rim & grazing ink edge
+// Enhance PBR GLB materials cleanly without washing out authored normal/metallic maps
 function enhanceGLBMaterial(mat, hasPBRTextures = false) {
   if (!mat || !mat.isMeshStandardMaterial || mat.userData.kageStyled) return;
   mat.userData.kageStyled = true;
@@ -30,15 +29,14 @@ function enhanceGLBMaterial(mat, hasPBRTextures = false) {
     ]) {
       if (tex) tex.anisotropy = 4;
     }
-    // Keep authored PBR fidelity + subtle studio rim lift so dark armor stays crisp against night skies
     mat.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace(
         "#include <dithering_fragment>",
         `
         vec3 gView = normalize( vViewPosition );
         float gNdotV = clamp( abs( dot( normalize( normal ), gView ) ), 0.0, 1.0 );
-        float gRim = smoothstep( 0.62, 0.94, 1.0 - gNdotV );
-        gl_FragColor.rgb += mix( vec3( 0.82, 0.90, 1.0 ), vec3( 1.0, 0.72, 0.44 ), 0.5 ) * gRim * 0.16;
+        float gRim = smoothstep( 0.64, 0.95, 1.0 - gNdotV );
+        gl_FragColor.rgb += mix( vec3( 0.84, 0.91, 1.0 ), vec3( 1.0, 0.72, 0.44 ), 0.48 ) * gRim * 0.14;
         #include <dithering_fragment>
         `,
       );
@@ -53,10 +51,8 @@ function enhanceGLBMaterial(mat, hasPBRTextures = false) {
       `
       vec3 gView = normalize( vViewPosition );
       float gNdotV = clamp( abs( dot( normalize( normal ), gView ) ), 0.0, 1.0 );
-      float gRim = smoothstep( 0.54, 0.88, 1.0 - gNdotV );
-      float gEdge = smoothstep( 0.84, 0.96, 1.0 - gNdotV );
-      gl_FragColor.rgb = mix( gl_FragColor.rgb, gl_FragColor.rgb * 0.22, gEdge * 0.55 );
-      gl_FragColor.rgb += mix( vec3( 0.72, 0.88, 1.0 ), vec3( 1.0, 0.62, 0.34 ), 0.45 ) * gRim * 0.38;
+      float gRim = smoothstep( 0.58, 0.90, 1.0 - gNdotV );
+      gl_FragColor.rgb += mix( vec3( 0.80, 0.90, 1.0 ), vec3( 1.0, 0.68, 0.38 ), 0.48 ) * gRim * 0.22;
       #include <dithering_fragment>
       `,
     );
@@ -66,17 +62,20 @@ function enhanceGLBMaterial(mat, hasPBRTextures = false) {
 
 const BONE_PATTERNS = {
   hips: /^(mixamorig[:_]?)?(hips|pelvis)$/i,
-  spine: /^(mixamorig[:_]?)?(spine|spine1|spine_01)$/i,
-  chest: /^(mixamorig[:_]?)?(chest|spine2|upperchest|spine_02)$/i,
+  spine: /^(mixamorig[:_]?)?(spine|spine_01)$/i,
+  spine1: /^(mixamorig[:_]?)?(spine1|spine_02)$/i,
+  chest: /^(mixamorig[:_]?)?(chest|spine2|upperchest|spine_03)$/i,
   neck: /^(mixamorig[:_]?)?(neck|neck_01)$/i,
   head: /^(mixamorig[:_]?)?(head)$/i,
+  leftShoulder: /(left|l[._-])?(shoulder|clavicle)|^mixamorig[:_]?leftshoulder$/i,
+  rightShoulder: /(right|r[._-])?(shoulder|clavicle)|^mixamorig[:_]?rightshoulder$/i,
   leftUpperArm:
-    /(left|l[._-])?(upper_?arm|arm|shoulder_?upper)(?!.*(fore|lower|hand|clavicle|collar))|^mixamorig[:_]?leftarm$/i,
+    /(left|l[._-])?(upper_?arm|arm|shoulder_?upper)(?!.*(fore|lower|hand|clavicle|collar|shoulder))|^mixamorig[:_]?leftarm$/i,
   leftLowerArm:
     /(left|l[._-])?(fore_?arm|lower_?arm)|^mixamorig[:_]?leftforearm$/i,
   leftHand: /(left|l[._-])?hand$|^mixamorig[:_]?lefthand$/i,
   rightUpperArm:
-    /(right|r[._-])?(upper_?arm|arm|shoulder_?upper)(?!.*(fore|lower|hand|clavicle|collar))|^mixamorig[:_]?rightarm$/i,
+    /(right|r[._-])?(upper_?arm|arm|shoulder_?upper)(?!.*(fore|lower|hand|clavicle|collar|shoulder))|^mixamorig[:_]?rightarm$/i,
   rightLowerArm:
     /(right|r[._-])?(fore_?arm|lower_?arm)|^mixamorig[:_]?rightforearm$/i,
   rightHand: /(right|r[._-])?hand$|^mixamorig[:_]?righthand$/i,
@@ -127,7 +126,70 @@ const _pA = new T.Vector3(),
   _invParentQ = new T.Quaternion(),
   _pelvisQ = new T.Quaternion(),
   _chestQ = new T.Quaternion(),
-  _scaleTmp = new T.Vector3();
+  _scaleTmp = new T.Vector3(),
+  _eulerTmp = new T.Euler(),
+  _quatTmp = new T.Quaternion();
+
+function qDeg(x, y, z) {
+  return new T.Quaternion().setFromEuler(
+    new T.Euler(
+      T.MathUtils.degToRad(x),
+      T.MathUtils.degToRad(y),
+      T.MathUtils.degToRad(z),
+      "XYZ",
+    ),
+  );
+}
+
+// 5 Signature Hero Upper-Body Weapon-Carry Stances (prevents unarmed Walk.fbx arm-flailing
+// and gives EVERY school its unmistakable idle + walking martial silhouette!)
+const STANCE_POSES = {
+  // 赤鬼 & Boss 酒吞: Giant Odachi rested heroically across armored OUTER RIGHT SHOULDER (zero neck clip!)
+  shoulder: {
+    rightUpperArm: qDeg(20, -14, -44),
+    rightLowerArm: qDeg(-18, 30, -104),
+    rightHand: qDeg(18, 12, -32),
+    leftUpperArm: qDeg(74, -10, -8),
+    leftLowerArm: qDeg(8, -6, 26),
+    leftHand: qDeg(0, 0, 0),
+  },
+  // 雪月 & Boss 怨靈: Classical graceful Chudan (two-handed center guard)
+  chudan: {
+    rightUpperArm: qDeg(56, 36, 22),
+    rightLowerArm: qDeg(-12, 16, -84),
+    rightHand: qDeg(6, 4, -8),
+    leftUpperArm: qDeg(60, -34, -18),
+    leftLowerArm: qDeg(12, -16, 78),
+    leftHand: qDeg(0, 0, 0),
+  },
+  // 影鴉: Twin Shinobi Kodachi low agile ready (both arms poised wide!)
+  dual: {
+    rightUpperArm: qDeg(54, 14, -22),
+    rightLowerArm: qDeg(12, 16, -78),
+    rightHand: qDeg(4, 10, -10),
+    leftUpperArm: qDeg(54, -14, 22),
+    leftLowerArm: qDeg(12, -16, 78),
+    leftHand: qDeg(4, -10, 10),
+  },
+  // 白鶴 (長槍) & 不動 (大薙刀): Two-handed diagonal polearm ready!
+  pole: {
+    rightUpperArm: qDeg(68, 14, -24),
+    rightLowerArm: qDeg(6, 14, -74),
+    rightHand: qDeg(12, -8, -16),
+    leftUpperArm: qDeg(54, -42, 34),
+    leftLowerArm: qDeg(10, -16, 62),
+    leftHand: qDeg(0, 0, 0),
+  },
+  // 無心: Vergil / Zatoichi Sheathed Iaijutsu — left hand holds scabbard at waist, right hand poised on hilt!
+  iai: {
+    rightUpperArm: qDeg(68, 46, 30),
+    rightLowerArm: qDeg(14, 20, -88),
+    rightHand: qDeg(10, -12, 16),
+    leftUpperArm: qDeg(72, -10, 12),
+    leftLowerArm: qDeg(12, -16, 78),
+    leftHand: qDeg(-8, 12, -10),
+  },
+};
 
 function aimBoneToward(bone, childBone, targetWorldPos, weight = 1) {
   if (!bone || !childBone) return;
@@ -154,7 +216,7 @@ function aimBoneToward(bone, childBone, targetWorldPos, weight = 1) {
   bone.updateMatrixWorld(true);
 }
 
-// Mount an equipment mesh onto a skeleton joint with exact world-scale cancellation (offsets in meters!)
+// Mount weapon/equipment mesh onto a Mixamo bone with exact world-scale cancellation (meters!)
 function mountOnBone(mesh, bone, placement) {
   if (!mesh || !bone) return null;
   mesh.parent?.remove(mesh);
@@ -184,16 +246,16 @@ function lerp(a, b, t) {
   return a + (b - a) * t;
 }
 
-// Build a real Three.js AnimationMixer controller that drives the sculpted Mixamo samurai
-// with frame-accurate time-warped swordplay synced to Kage's duel.js combat windows!
-function buildMixerController(clone, animations, bones, wrapper) {
+// Build a real Three.js AnimationMixer controller with:
+// - 8-way directional footwork (forward walk/run, reverse-phase backpedal, hip-angled strafe)
+// - Upper-body weapon-stance layering (shoulder Odachi, Chudan, Dual, Polearm, Iai!)
+// - 14+ distinct frame-synced swordplay attacks mapped cleanly to duel.js combat windows!
+function buildMixerController(clone, animations, bones, wrapper, opts = {}) {
   const mixer = new T.AnimationMixer(clone);
   const actions = {};
-  const clips = {};
 
   for (const clip of animations) {
     const key = clip.name.toLowerCase().replace(/[^a-z0-9]/g, "");
-    clips[key] = clip;
     const act = mixer.clipAction(clip);
     act.enabled = true;
     act.setEffectiveWeight(0);
@@ -208,105 +270,118 @@ function buildMixerController(clone, animations, bones, wrapper) {
   const actIdle = pickAct("idle");
   const actWalk = pickAct("walk");
   const actRun = pickAct("swordrun", "run");
-  const actSlash = pickAct("slash");
-  const actCrouchSlash = pickAct("crouchslash", "slash");
-  const actJumpHit = pickAct("jumphit", "slash");
-  const actKick = pickAct("kick", "slash");
   const actCrouch = pickAct("crouch", "idle");
-  const actJump = pickAct("bigjump", "jump", "swordrun");
-  const actLanding = pickAct("landing", "crouch");
-  const actFloating = pickAct("floating", "jump", "idle");
+  const actFloating = pickAct("floating", "idle");
 
-  // Loop locomotion clips permanently so speed blends are seamless (zero mid-fade pop!)
-  for (const a of [actIdle, actWalk, actRun, actCrouch, actFloating]) {
-    if (a) {
+  // All 10 distinct combat & evasion clips!
+  const actSlashDiagR = pickAct("slashdiagr", "slash");
+  const actSlashBackhandL = pickAct("slashbackhandl", "slashdiagr", "slash");
+  const actSlashOverhead = pickAct("slashoverhead", "jumphit", "slashdiagr");
+  const actSlashLauncher = pickAct("slashlauncher", "slashoverhead", "slashdiagr");
+  const actSlashSpin360 = pickAct("slashspin360", "slashlowsweep", "crouchslash");
+  const actSlashLowSweep = pickAct("slashlowsweep", "crouchslash", "slashdiagr");
+  const actSlashAirCleave = pickAct("slashaircleave", "slashoverhead", "slashdiagr");
+  const actThrustLunge = pickAct("thrustlunge", "slashdiagr");
+  const actBashKick = pickAct("bashkick", "kick", "slashdiagr");
+  const actDodgeDash = pickAct("dodgedash", "bigjump", "swordrun");
+  const actLanding = pickAct("landing", "crouch");
+  const actUltimate = pickAct("ultimateburst", "slashoverhead", "slashdiagr");
+  const actDeathblow = pickAct("deathblowexec", "thrustlunge", "slashdiagr");
+
+  const loopSet = new Set([actIdle, actWalk, actRun, actCrouch, actFloating]);
+  for (const a of Object.values(actions)) {
+    if (loopSet.has(a)) {
       a.setLoop(T.LoopRepeat, Infinity);
-      a.play();
-    }
-  }
-  for (const a of [actSlash, actCrouchSlash, actJumpHit, actKick, actJump, actLanding]) {
-    if (a) {
+    } else {
       a.setLoop(T.LoopOnce, 1);
       a.clampWhenFinished = true;
-      a.play();
     }
+    a.play();
   }
   if (actIdle) actIdle.setEffectiveWeight(1);
 
-  // Calibrate foot ground-contact height on Idle frame 0 so boots sit dead flush at y = 0!
+  // Calibrate boots flush on floor y = 0 at Idle frame 0!
   mixer.update(0);
   clone.updateMatrixWorld(true);
-  const bodyMesh = clone.getObjectByName("SamuraiBody");
-  let baseGroundY = 0;
   if (bones.leftFoot && bones.rightFoot) {
     const lY = _pA.setFromMatrixPosition(bones.leftFoot.matrixWorld).y;
     const rY = _pB.setFromMatrixPosition(bones.rightFoot.matrixWorld).y;
-    // Foot bone sits at ankle (~0.085m above sole); subtract sole thickness so boot touches deck
     const soleY = Math.min(lY, rY) - 0.085;
-    baseGroundY = -soleY;
-    clone.position.y += baseGroundY;
-    clone.updateMatrixWorld(true);
-  } else if (bodyMesh) {
-    const idleBox = new T.Box3().setFromObject(bodyMesh);
-    clone.position.y -= idleBox.min.y;
+    clone.position.y -= soleY;
     clone.updateMatrixWorld(true);
   }
 
   const weights = new Map();
   for (const a of Object.values(actions)) weights.set(a, a === actIdle ? 1 : 0);
 
-  let activeOneShot = null;
-  let lastAttackKey = "";
-  let guardPoseBlend = 0;
-  let deathPitch = 0;
+  const stanceName = opts.stance || "chudan";
+  const stancePose = STANCE_POSES[stanceName] || STANCE_POSES.chudan;
+  const isPole = stanceName === "pole";
+  const isIai = stanceName === "iai";
 
-  // Map Kage attack styles to Mixamo mocap clips + normalized [start, hit, end] keyframes
+  let stanceBlend = 1;
+  let guardBlend = 0;
+  let strafeYaw = 0;
+  let deathPitch = 0;
+  let lastStyleKey = "";
+
+  // Map EVERY Kage combat move to its own distinct animation clip & hit-frame timing!
   function resolveAttackSpec(style) {
-    if (style === "sweep" || style === "spinSlash" || style === "dashCut") {
-      return { act: actCrouchSlash, start: 0.12, hit: 0.62, end: 0.94 };
+    switch (style) {
+      case "follow":
+        return { act: actSlashBackhandL, start: 0.04, hit: 0.48, end: 0.96 };
+      case "finisher":
+        return { act: actSlashOverhead, start: 0.04, hit: 0.50, end: 0.96 };
+      case "launcher":
+        return { act: actSlashLauncher, start: 0.04, hit: 0.50, end: 0.96 };
+      case "spinSlash":
+        return { act: actSlashSpin360, start: 0.02, hit: 0.54, end: 0.98 };
+      case "airCut":
+        return { act: actSlashAirCleave, start: 0.04, hit: 0.45, end: 0.95 };
+      case "sweep":
+      case "dashCut":
+      case "retreat":
+        return { act: actSlashLowSweep, start: 0.12, hit: 0.62, end: 0.95 };
+      case "thrust":
+        return { act: actThrustLunge, start: 0.04, hit: 0.52, end: 0.96 };
+      case "bash":
+        return { act: actBashKick, start: 0.08, hit: 0.42, end: 0.78 };
+      case "special":
+        return isPole || isIai
+          ? { act: actThrustLunge, start: 0.04, hit: 0.52, end: 0.96 }
+          : { act: actSlashBackhandL, start: 0.04, hit: 0.48, end: 0.96 };
+      case "ultimate":
+        return { act: actUltimate, start: 0.03, hit: 0.50, end: 0.97 };
+      case "deathblow":
+        return { act: actDeathblow, start: 0.02, hit: 0.34, end: 0.96 };
+      case "cut":
+      default:
+        // Polearms favor piercing lunge on basic strike or diagonal slash; swords use Mixamo Slash_DiagR!
+        if (isPole && opts.preferThrust) {
+          return { act: actThrustLunge, start: 0.04, hit: 0.52, end: 0.96 };
+        }
+        return { act: actSlashDiagR, start: 0.08, hit: 0.39, end: 0.68 };
     }
-    if (
-      style === "finisher" ||
-      style === "launcher" ||
-      style === "airCut" ||
-      style === "ultimate" ||
-      style === "deathblow"
-    ) {
-      return { act: actJumpHit, start: 0.08, hit: 0.39, end: 0.72 };
-    }
-    if (style === "bash" || style === "thrust") {
-      return { act: actKick, start: 0.08, hit: 0.42, end: 0.76 };
-    }
-    // cut, follow, special, retreat
-    return {
-      act: actSlash,
-      start: style === "follow" ? 0.16 : 0.08,
-      hit: 0.39,
-      end: 0.68,
-    };
   }
 
-  // Time-warp a Mixamo attack clip directly onto duel.js's (age, wind, total) so the blade
-  // crosses the opponent on the EXACT millisecond hit detection fires!
   function sampleAttackNormalized(age, wind, total, spec) {
     const w = Math.max(0.08, wind || 0.28);
     const dur = Math.max(w + 0.16, total || w + 0.35);
-    const hitEnd = Math.min(dur, w + 0.11);
+    const hitEnd = Math.min(dur, w + 0.12);
     if (age <= w) {
       const u = clamp(age / w, 0, 1);
-      // Ease-in anticipation hold then accelerate into strike
       const eased = u * u * (3 - 2 * u);
       return lerp(spec.start, spec.hit - 0.04, eased);
     }
     if (age <= hitEnd) {
       const u = clamp((age - w) / Math.max(0.02, hitEnd - w), 0, 1);
-      return lerp(spec.hit - 0.04, spec.hit + 0.1, u);
+      return lerp(spec.hit - 0.04, spec.hit + 0.11, u);
     }
     const u = clamp((age - hitEnd) / Math.max(0.04, dur - hitEnd), 0, 1);
-    return lerp(spec.hit + 0.1, spec.end, 1 - (1 - u) * (1 - u));
+    return lerp(spec.hit + 0.11, spec.end, 1 - (1 - u) * (1 - u));
   }
 
-  function setTargetWeights(targetMap, dt, rate = 14) {
+  function setTargetWeights(targetMap, dt, rate = 15) {
     const alpha = 1 - Math.exp(-rate * Math.max(0.001, dt || 0.016));
     for (const a of Object.values(actions)) {
       const goal = targetMap.get(a) || 0;
@@ -318,18 +393,20 @@ function buildMixerController(clone, animations, bones, wrapper) {
   }
 
   return function syncMixer(s = {}, dt = 0.016, t = 0, menu = false) {
-    const stepDt = clamp(dt || 0.016, 0, 0.06);
+    const stepDt = clamp(dt || 0.016, 0, 0.055);
     const target = new Map();
     const action = s?.action || "idle";
-    const speed = s?.speed || 0;
+    const moveFwd = s?.moveFwd ?? 0;
+    const moveSide = s?.moveSide ?? 0;
+    const rawSpeed = s?.speed ?? Math.hypot(moveFwd, moveSide);
     const airborne = (s?.airY || 0) > 0.1;
 
-    // Reset dynamic wrapper offsets (airY lift is handled by main.js on actor.root.position.y,
-    // so keep wrapper local Y cleanly zeroed except death collapse!)
     wrapper.position.set(0, 0, 0);
     wrapper.rotation.set(0, 0, 0);
 
-    let wantGuardOverlay = 0;
+    let wantStance = 0;
+    let wantGuard = 0;
+    let wantStrafeYaw = 0;
 
     if (action === "dead") {
       if (actLanding) {
@@ -341,78 +418,87 @@ function buildMixerController(clone, animations, bones, wrapper) {
       deathPitch = lerp(deathPitch, -1.38, 1 - Math.exp(-7 * stepDt));
       wrapper.rotation.x = deathPitch;
       wrapper.position.y = Math.sin(Math.abs(deathPitch)) * 0.14;
-      setTargetWeights(target, stepDt, 12);
+      setTargetWeights(target, stepDt, 14);
     } else {
       deathPitch = 0;
       if (action === "attack") {
         const spec = resolveAttackSpec(s.style);
-        const atkKey = (s.style || "cut") + ":" + Math.round((s.wind || 0) * 100);
-        if (atkKey !== lastAttackKey || activeOneShot !== spec.act) {
-          lastAttackKey = atkKey;
-          activeOneShot = spec.act;
-        }
+        lastStyleKey = s.style || "cut";
         if (spec.act) {
           const clipDur = spec.act.getClip().duration;
           const normT = sampleAttackNormalized(s.age || 0, s.wind, s.total, spec);
           spec.act.time = clamp(normT * clipDur, 0, clipDur - 0.001);
-          spec.act.setEffectiveTimeScale(0); // Driven frame-accurately by duel.js!
+          spec.act.setEffectiveTimeScale(0);
           target.set(spec.act, 1);
         }
+        setTargetWeights(target, stepDt, 26);
+      } else if (airborne && actFloating) {
+        target.set(actFloating, 1);
+        setTargetWeights(target, stepDt, 16);
+      } else if (action === "dodge" && actDodgeDash) {
+        const clipDur = actDodgeDash.getClip().duration;
+        const u = clamp((s.age || 0) / Math.max(0.18, s.total || 0.34), 0, 1);
+        actDodgeDash.time = lerp(0.16, 0.72, u) * clipDur;
+        actDodgeDash.setEffectiveTimeScale(0);
+        target.set(actDodgeDash, 1);
         setTargetWeights(target, stepDt, 24);
+      } else if (action === "block") {
+        if (actIdle) target.set(actIdle, 0.72);
+        if (actCrouch) target.set(actCrouch, 0.28);
+        wantGuard = 1;
+        setTargetWeights(target, stepDt, 22);
+      } else if (action === "hurt" || action === "broken") {
+        if (actLanding) {
+          const clipDur = actLanding.getClip().duration;
+          const u = clamp((s.age || 0) / Math.max(0.24, s.total || 0.42), 0, 1);
+          actLanding.time = lerp(0.15, 0.65, u) * clipDur;
+          actLanding.setEffectiveTimeScale(0);
+          target.set(actLanding, 1);
+        } else if (actCrouch) {
+          target.set(actCrouch, 1);
+        }
+        setTargetWeights(target, stepDt, 20);
       } else {
-        lastAttackKey = "";
-        activeOneShot = null;
-        if (airborne && actFloating) {
-          target.set(actFloating, 1);
-          setTargetWeights(target, stepDt, 14);
-        } else if (action === "dodge" && actJump) {
-          const clipDur = actJump.getClip().duration;
-          const u = clamp((s.age || 0) / Math.max(0.18, s.total || 0.34), 0, 1);
-          actJump.time = lerp(0.18, 0.72, u) * clipDur;
-          actJump.setEffectiveTimeScale(0);
-          target.set(actJump, 1);
-          setTargetWeights(target, stepDt, 22);
-        } else if (action === "block") {
-          // Firm, upright samurai chudan guard (mostly Idle + subtle grounded crouch)
-          if (actIdle) target.set(actIdle, 0.72);
-          if (actCrouch) target.set(actCrouch, 0.28);
-          wantGuardOverlay = 1;
-          setTargetWeights(target, stepDt, 20);
-        } else if (action === "hurt" || action === "broken") {
-          if (actLanding) {
-            const clipDur = actLanding.getClip().duration;
-            const u = clamp((s.age || 0) / Math.max(0.24, s.total || 0.42), 0, 1);
-            actLanding.time = lerp(0.15, 0.65, u) * clipDur;
-            actLanding.setEffectiveTimeScale(0);
-            target.set(actLanding, 1);
-          } else if (actCrouch) {
-            target.set(actCrouch, 1);
+        // --- 8-WAY DIRECTIONAL LOCK-ON LOCOMOTION (ZERO MOONWALKING, ZERO ARM FLAILING!) ---
+        wantStance = 1;
+        const spd = menu ? 0 : rawSpeed;
+        const moving = spd > 0.14;
+        const backpedaling = moving && moveFwd < -0.18 && Math.abs(moveFwd) >= Math.abs(moveSide) * 0.55;
+
+        if (!moving) {
+          if (actIdle) {
+            actIdle.setEffectiveTimeScale(menu ? 0.8 : 0.95);
+            target.set(actIdle, 1);
           }
-          setTargetWeights(target, stepDt, 18);
+          setTargetWeights(target, stepDt, 12);
         } else {
-          // Continuous phase-locked Idle -> Walk -> SwordRun locomotion!
-          const toWalk = menu ? 0 : clamp(speed / 1.55, 0, 1);
-          const toRun = menu ? 0 : clamp((speed - 1.55) / 2.2, 0, 1);
+          // Strafe hip turn: legs step toward travel vector while upper body counter-rotates to face enemy!
+          wantStrafeYaw = clamp(
+            Math.atan2(moveSide, Math.abs(moveFwd) + 0.75) * (backpedaling ? -0.52 : 0.55),
+            -0.44,
+            0.44,
+          );
+          const toWalk = clamp(spd / 1.4, 0, 1);
+          // Only blend into fast run when moving forward briskly (> 2.3 m/s); backpedaling & heavy warriors use grounded Walk!
+          const toRun = backpedaling ? 0 : clamp((spd - 2.35) / 1.75, 0, 1);
           const wRun = toRun;
           const wWalk = (1 - toRun) * toWalk;
           const wIdle = (1 - toRun) * (1 - toWalk);
-          if (actIdle) {
-            actIdle.setEffectiveTimeScale(menu ? 0.85 : 1.0);
-            target.set(actIdle, wIdle);
-          }
+
+          if (actIdle) target.set(actIdle, wIdle);
           if (actWalk) {
-            const strideRate = speed > 0.08 ? clamp(speed / 1.35, 0.75, 2.2) : 1;
+            const strideRate = clamp(spd / 1.38, 0.72, 1.95) * (backpedaling ? -1 : 1);
             actWalk.setEffectiveTimeScale(strideRate);
             target.set(actWalk, wWalk);
           }
           if (actRun) {
-            const strideRate = speed > 0.08 ? clamp(speed / 2.8, 0.85, 2.3) : 1;
+            const strideRate = clamp(spd / 2.85, 0.85, 2.05);
             actRun.setEffectiveTimeScale(strideRate);
             target.set(actRun, wRun);
-            if (actWalk && wWalk > 0.01 && wRun > 0.01) {
+            if (actWalk && wWalk > 0.01 && wRun > 0.01 && !backpedaling) {
               const wd = actWalk.getClip().duration || 1;
               const rd = actRun.getClip().duration || 1;
-              actRun.time = ((actWalk.time % wd) / wd) * rd;
+              actRun.time = (((actWalk.time % wd) + wd) % wd / wd) * rd;
             }
           }
           setTargetWeights(target, stepDt, 14);
@@ -422,24 +508,49 @@ function buildMixerController(clone, animations, bones, wrapper) {
 
     mixer.update(stepDt);
 
-    // Subtle procedural upper-body sword-guard raise during block/parry so blade clearly deflects incoming hits!
-    guardPoseBlend = lerp(
-      guardPoseBlend,
-      wantGuardOverlay,
-      1 - Math.exp(-18 * stepDt),
-    );
-    if (guardPoseBlend > 0.01) {
-      if (bones.rightUpperArm) {
-        bones.rightUpperArm.rotation.x -= 0.58 * guardPoseBlend;
-        bones.rightUpperArm.rotation.z -= 0.35 * guardPoseBlend;
+    // Smooth 8-way hip strafe angle + upper-spine counter-rotation so warrior eyes stay locked on target!
+    strafeYaw = lerp(strafeYaw, wantStrafeYaw, 1 - Math.exp(-12 * stepDt));
+    if (Math.abs(strafeYaw) > 0.002) {
+      wrapper.rotation.y += strafeYaw;
+      if (bones.spine) {
+        _quatTmp.setFromAxisAngle(new T.Vector3(0, 1, 0), -strafeYaw * 0.42);
+        bones.spine.quaternion.multiply(_quatTmp);
       }
-      if (bones.rightLowerArm) {
-        bones.rightLowerArm.rotation.y -= 0.65 * guardPoseBlend;
+      if (bones.chest) {
+        _quatTmp.setFromAxisAngle(new T.Vector3(0, 1, 0), -strafeYaw * 0.40);
+        bones.chest.quaternion.multiply(_quatTmp);
       }
-      if (bones.leftUpperArm) {
-        bones.leftUpperArm.rotation.x -= 0.42 * guardPoseBlend;
-        bones.leftUpperArm.rotation.z += 0.25 * guardPoseBlend;
+    }
+
+    // Smooth Upper-Body Weapon-Carry Stance Layer (locks Giant Odachi onto right shoulder in Idle & Walk!)
+    stanceBlend = lerp(stanceBlend, wantStance, 1 - Math.exp(-15 * stepDt));
+    if (stanceBlend > 0.01) {
+      // Gentle living breath / stride shoulder sway on top of stance!
+      const breath = Math.sin(t * 2.1) * 0.028 + (rawSpeed > 0.2 ? Math.sin(t * 9.5) * 0.032 : 0);
+      const w = stanceBlend * 0.94;
+      for (const [bKey, qTarget] of Object.entries(stancePose)) {
+        const bone = bones[bKey];
+        if (!bone) continue;
+        bone.quaternion.slerp(qTarget, w);
+        if (bKey === "rightUpperArm") {
+          _eulerTmp.set(breath, 0, breath * 0.5);
+          _quatTmp.setFromEuler(_eulerTmp);
+          bone.quaternion.multiply(_quatTmp);
+        }
       }
+    }
+
+    // Crisp procedural upper-body sword-guard raise during block/parry!
+    guardBlend = lerp(guardBlend, wantGuard, 1 - Math.exp(-20 * stepDt));
+    if (guardBlend > 0.01) {
+      const gRightArm = qDeg(42, 46, 36);
+      const gRightFore = qDeg(-18, 22, -88);
+      const gLeftArm = qDeg(48, -42, -26);
+      const gLeftFore = qDeg(14, -18, 82);
+      if (bones.rightUpperArm) bones.rightUpperArm.quaternion.slerp(gRightArm, guardBlend * 0.88);
+      if (bones.rightLowerArm) bones.rightLowerArm.quaternion.slerp(gRightFore, guardBlend * 0.88);
+      if (bones.leftUpperArm) bones.leftUpperArm.quaternion.slerp(gLeftArm, guardBlend * 0.85);
+      if (bones.leftLowerArm) bones.leftLowerArm.quaternion.slerp(gLeftFore, guardBlend * 0.85);
     }
 
     wrapper.updateMatrixWorld(true);
@@ -455,13 +566,16 @@ export function attachGLBSkin(actor, sourceAsset, opts = {}) {
   wrapper.name = "GLBSkin";
   wrapper.add(clone);
 
-  // Detach bundled equipment before measuring body height so katana tip doesn't skew stature!
-  const katanaMesh = clone.getObjectByName("KageKatana");
+  // Detach bundled equipment before measuring body height so long spears/odachis don't shrink stature!
+  const weaponR =
+    clone.getObjectByName("KageWeaponR") || clone.getObjectByName("KageKatana");
+  const weaponL = clone.getObjectByName("KageWeaponL");
   const scabbardMesh = clone.getObjectByName("KageScabbard");
-  if (katanaMesh) katanaMesh.parent?.remove(katanaMesh);
+  if (weaponR) weaponR.parent?.remove(weaponR);
+  if (weaponL) weaponL.parent?.remove(weaponL);
   if (scabbardMesh) scabbardMesh.parent?.remove(scabbardMesh);
 
-  // Measure neutral bounding box & normalize height cleanly to match samurai / boss rig
+  // Normalize body height cleanly to match hero/boss stature
   clone.updateMatrixWorld(true);
   const box = new T.Box3().setFromObject(clone);
   const rawHeight = Math.max(0.2, box.max.y - box.min.y);
@@ -495,37 +609,71 @@ export function attachGLBSkin(actor, sourceAsset, opts = {}) {
     });
   };
   processNode(clone);
-  processNode(katanaMesh);
+  processNode(weaponR);
+  processNode(weaponL);
   processNode(scabbardMesh);
 
   const bones = findHumanoidBones(clone);
 
-  // Mount bundled sculpted Katana & Scabbard onto RightHand & Hips!
-  let bladeBase = null;
-  let bladeTip = null;
-  const hasOwnSword = !!(katanaMesh && bones.rightHand);
+  // Mount primary right-hand weapon (Odachi / Katana / Kodachi / Yari / Naginata / Iai)
+  let bladeBaseR = null,
+    bladeTipR = null;
+  const hasOwnSword = !!(weaponR && bones.rightHand);
   if (hasOwnSword) {
-    mountOnBone(katanaMesh, bones.rightHand, {
+    const wp = opts.weaponR || {
       position: [-0.051, 0.102, 0.052],
       rotation: [-168.3, 84, -0.8],
-      scale: 1.06,
-    });
-    bladeBase = new T.Object3D();
-    bladeBase.position.set(0, 0, 0.05);
-    katanaMesh.add(bladeBase);
-    bladeTip = new T.Object3D();
-    bladeTip.position.set(0, 0, 0.96);
-    katanaMesh.add(bladeTip);
-  }
-  if (scabbardMesh && bones.hips) {
-    mountOnBone(scabbardMesh, bones.hips, {
-      position: [0.16, -0.05, 0.08],
-      rotation: [26, -12, 16],
-      scale: 0.96,
-    });
+      scale: 1.0,
+    };
+    mountOnBone(weaponR, bones.rightHand, wp);
+    const [b0, b1] = opts.bladeRangeR || [0.06, 0.96];
+    bladeBaseR = new T.Object3D();
+    bladeBaseR.position.set(0, 0, b0);
+    weaponR.add(bladeBaseR);
+    bladeTipR = new T.Object3D();
+    bladeTipR.position.set(0, 0, b1);
+    weaponR.add(bladeTipR);
   }
 
-  // Hide procedural body & limbs (and procedural sword when GLB brings its own sculpted Katana!)
+  // Mount secondary left-hand weapon (影鴉 reverse kodachi OR 無心 held black scabbard!)
+  let bladeBaseL = null,
+    bladeTipL = null;
+  if (weaponL && bones.leftHand) {
+    const wpL = opts.weaponL || {
+      position: [0.048, 0.095, 0.048],
+      rotation: [12, -84, 178],
+      scale: 1.0,
+    };
+    mountOnBone(weaponL, bones.leftHand, wpL);
+    if (opts.bladeRangeL) {
+      const [b0, b1] = opts.bladeRangeL;
+      bladeBaseL = new T.Object3D();
+      bladeBaseL.position.set(0, 0, b0);
+      weaponL.add(bladeBaseL);
+      bladeTipL = new T.Object3D();
+      bladeTipL.position.set(0, 0, b1);
+      weaponL.add(bladeTipL);
+    }
+  }
+
+  // Mount waist / back scabbard
+  if (scabbardMesh) {
+    const scBone =
+      opts.scabbardBone === "chest" ? bones.chest || bones.spine : bones.hips;
+    if (scBone) {
+      mountOnBone(
+        scabbardMesh,
+        scBone,
+        opts.scabbard || {
+          position: [0.16, -0.05, 0.08],
+          rotation: [26, -12, 16],
+          scale: 0.96,
+        },
+      );
+    }
+  }
+
+  // Hide procedural body & limbs (and procedural swords when GLB brings its own sculpted weapons!)
   const hiddenOriginals = [];
   for (const child of actor.root.children) {
     if (child.userData?.isContactShadow) continue;
@@ -543,9 +691,9 @@ export function attachGLBSkin(actor, sourceAsset, opts = {}) {
 
   let sync;
   if (animations.length > 0) {
-    sync = buildMixerController(clone, animations, bones, wrapper);
+    sync = buildMixerController(clone, animations, bones, wrapper, opts);
   } else {
-    // Fallback: Real-time IK bone-aiming retargeter for static T-pose GLBs (Bosses / custom user drops)
+    // Fallback: Real-time IK bone-aiming retargeter for static T-pose user-dropped GLBs
     const restQuats = new Map();
     for (const b of Object.values(bones)) {
       if (b) restQuats.set(b, b.quaternion.clone());
@@ -641,15 +789,6 @@ export function attachGLBSkin(actor, sourceAsset, opts = {}) {
         wrapper.position.y +=
           (ikMinY - glbMinY + 0.04 * rootScale) / rootScale;
         wrapper.updateMatrixWorld(true);
-        for (const [ikArm, gripObj, upB, loB, handB] of armPairs) {
-          if (!upB || !loB) continue;
-          _tA.setFromMatrixPosition(ikArm.lower.matrixWorld);
-          aimBoneToward(upB, loB, _tA, 0.98);
-          if (handB && gripObj) {
-            _tB.setFromMatrixPosition(gripObj.matrixWorld);
-            aimBoneToward(loB, handB, _tB, 1.0);
-          }
-        }
       }
     };
   }
@@ -665,10 +804,17 @@ export function attachGLBSkin(actor, sourceAsset, opts = {}) {
     animated: animations.length > 0,
     label: opts.label || "GLB",
     getBladePoints:
-      bladeBase && bladeTip
+      bladeBaseR && bladeTipR
         ? (outBase, outTip) => {
-            bladeBase.getWorldPosition(outBase);
-            bladeTip.getWorldPosition(outTip);
+            bladeBaseR.getWorldPosition(outBase);
+            bladeTipR.getWorldPosition(outTip);
+          }
+        : null,
+    getOffhandBladePoints:
+      bladeBaseL && bladeTipL
+        ? (outBase, outTip) => {
+            bladeBaseL.getWorldPosition(outBase);
+            bladeTipL.getWorldPosition(outTip);
           }
         : null,
   };
@@ -695,6 +841,14 @@ function base64ToArrayBuffer(b64) {
   const bytes = new Uint8Array(len);
   for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
   return bytes.buffer;
+}
+
+export async function loadSharedAnims() {
+  if (sharedAnimsPromise) return sharedAnimsPromise;
+  sharedAnimsPromise = loadBuiltinGLB("samurai_anims")
+    .then((res) => res.animations || [])
+    .catch(() => []);
+  return sharedAnimsPromise;
 }
 
 export async function loadBuiltinGLB(name) {

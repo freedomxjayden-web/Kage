@@ -13,6 +13,7 @@ import {
 } from "./session.js";
 import {
   loadBuiltinGLB,
+  loadSharedAnims,
   loadCustomGLBFile,
   attachGLBSkin,
   detachGLBSkin,
@@ -57,21 +58,82 @@ light(3.4, 2.8, -4.6, 0xff823a, 2.55);
 light(5.2, 1.2, 1.4, 0x8ea8e6, 0.44);
 const rim = light(-2.8, 3.2, -4.5, 0xc7e8ff, 1.35);
 const cast = roster.map((r) => warrior(scene, !r.frame, false, r.hero));
-const HERO_GLBS = { 0: { file: "samurai_oni", height: 1.88, label: "赤鬼・精雕武士" } };
+const HERO_GLBS = {
+  0: {
+    file: "hero_oni",
+    height: 1.92,
+    stance: "shoulder",
+    label: "赤鬼・修羅重甲",
+    weaponR: { position: [-0.052, 0.102, 0.052], rotation: [-168.3, 84, -0.8], scale: 1.0 },
+    bladeRangeR: [0.06, 1.18],
+    scabbard: { position: [0.16, -0.02, -0.04], rotation: [-18, -12, 16], scale: 1.0 },
+  },
+  1: {
+    file: "hero_wind",
+    height: 1.76,
+    stance: "chudan",
+    label: "雪月・白衣斗笠",
+    weaponR: { position: [-0.051, 0.102, 0.052], rotation: [-168.3, 84, -0.8], scale: 1.0 },
+    bladeRangeR: [0.05, 0.88],
+    scabbard: { position: [0.15, -0.02, -0.04], rotation: [-18, -12, 16], scale: 0.96 },
+  },
+  2: {
+    file: "hero_crow",
+    height: 1.74,
+    stance: "dual",
+    label: "影鴉・暗影雙刀",
+    weaponR: { position: [-0.048, 0.098, 0.05], rotation: [-168.3, 84, -0.8], scale: 1.0 },
+    bladeRangeR: [0.04, 0.56],
+    weaponL: { position: [0.048, 0.096, 0.048], rotation: [12, -84, 178], scale: 1.0 },
+    bladeRangeL: [0.04, 0.54],
+    scabbardBone: "chest",
+    scabbard: { position: [0.04, 0.12, -0.17], rotation: [14, 10, 42], scale: 1.0 },
+  },
+  3: {
+    file: "hero_crane",
+    height: 1.84,
+    stance: "pole",
+    preferThrust: true,
+    label: "白鶴・銀甲長槍",
+    weaponR: { position: [-0.05, 0.10, 0.05], rotation: [-168.3, 84, -0.8], scale: 1.0 },
+    bladeRangeR: [1.14, 1.65],
+  },
+  4: {
+    file: "hero_mountain",
+    height: 1.88,
+    stance: "pole",
+    label: "不動・僧兵薙刀",
+    weaponR: { position: [-0.05, 0.10, 0.05], rotation: [-168.3, 84, -0.8], scale: 1.0 },
+    bladeRangeR: [0.94, 1.56],
+  },
+  5: {
+    file: "hero_void",
+    height: 1.80,
+    stance: "iai",
+    label: "無心・蒙眼居合",
+    weaponR: { position: [-0.051, 0.102, 0.052], rotation: [-168.3, 84, -0.8], scale: 1.0 },
+    bladeRangeR: [0.05, 0.95],
+    weaponL: { position: [0.04, 0.06, 0.04], rotation: [-168, -82, 16], scale: 0.96 },
+  },
+};
+const heroLoading = new WeakSet();
 function equipBuiltinHeroGLB(actor, heroIdx) {
   const cfg = HERO_GLBS[heroIdx];
-  if (!cfg) return;
-  loadBuiltinGLB(cfg.file)
-    .then((asset) => {
+  if (!cfg || !actor || heroLoading.has(actor)) return;
+  if (actor.glbSkin && actor.glbSkin.builtin) return;
+  heroLoading.add(actor);
+  Promise.all([loadBuiltinGLB(cfg.file), loadSharedAnims()])
+    .then(([asset, animations]) => {
       if (!actor.glbSkin || actor.glbSkin.builtin) {
         attachGLBSkin(actor, asset, {
-          height: cfg.height,
+          ...cfg,
+          animations: animations.length ? animations : asset.animations,
           builtin: true,
-          label: cfg.label,
         });
       }
     })
-    .catch((err) => console.warn("Hero GLB load fallback:", err));
+    .catch((err) => console.warn("Hero GLB load fallback:", err))
+    .finally(() => heroLoading.delete(actor));
 }
 equipBuiltinHeroGLB(cast[0], 0);
 const syncMenu = menuControls(() => pick(selected));
@@ -179,6 +241,7 @@ function frame(y) {
 function pick(i) {
   if (selected !== i) sfx.tone(610, 335, 0.24, 0.095);
   selected = i;
+  equipBuiltinHeroGLB(cast[i], i);
   previewActor = null;
   previewIdx = 0;
   transition = 0.38;
@@ -455,7 +518,9 @@ const { set, frame: rails, choose } = stage(scene, optics.dome),
   trails = cast.map(makeTrail);
 function makeTrail(a) {
   const main = trail(scene, a),
-    off = a.second ? trail(scene, { ...a.second, id: 1 }) : null;
+    off = a.second
+      ? trail(scene, { ...a.second, id: 1, hero: a.hero, offhand: true, parentActor: a })
+      : null;
   return (f, dt) => {
     main(f, dt);
     off?.(f, dt);
@@ -487,10 +552,15 @@ function getBossActor(bossCfg) {
     cast.push(a);
     trails.push(makeTrail(a));
     fx.register(a);
-    loadBuiltinGLB(bossCfg.glb)
-      .then((glbScene) => {
-        attachGLBSkin(a, glbScene, {
-          height: bossCfg.id === 1 ? 1.88 : 1.82,
+    Promise.all([loadBuiltinGLB(bossCfg.glb), loadSharedAnims()])
+      .then(([asset, animations]) => {
+        attachGLBSkin(a, asset, {
+          height: bossCfg.id === 1 ? 1.94 : 1.88,
+          stance: bossCfg.stance || "chudan",
+          animations: animations.length ? animations : asset.animations,
+          weaponR: { position: [-0.052, 0.102, 0.052], rotation: [-168.3, 84, -0.8], scale: 1.0 },
+          bladeRangeR: [0.06, 1.32],
+          builtin: true,
           label: bossCfg.name,
         });
       })
@@ -1246,6 +1316,8 @@ function startRound() {
   lights.intensity = [0.85, 0.58, 1.1, 0.42, 0.94, 0.64][place];
 
   duel = new Duel(selected, feedback, Math.random, rival, level);
+  equipBuiltinHeroGLB(cast[selected], selected);
+  if (!contract.boss) equipBuiltinHeroGLB(cast[rival], rival);
   duel.lethal = config.mode === 6;
   duel.allowExecutions = true;
   if (contract.boss) {

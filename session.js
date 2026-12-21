@@ -15,8 +15,9 @@ export const bosses = [
     name: "幽冥劍聖・怨靈",
     phase2Name: "幽冥劍聖・雷鬼覺醒",
     hero: 5,
-    glb: "phantom_kensei",
-    scale: 1.12,
+    glb: "boss_kensei",
+    stance: "chudan",
+    scale: 1.16,
     maxHP: 220,
     place: 3,
     story:
@@ -28,8 +29,9 @@ export const bosses = [
     name: "修羅鬼王・酒吞",
     phase2Name: "血月修羅・滅世鬼王",
     hero: 0,
-    glb: "oni_boss",
-    scale: 1.54,
+    glb: "boss_shuten",
+    stance: "shoulder",
+    scale: 1.32,
     maxHP: 300,
     place: 5,
     story:
